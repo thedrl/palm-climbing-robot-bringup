@@ -2757,7 +2757,7 @@ void handleCommand(String command) {
         return;
     }
     if (command == "firmware") {
-        Serial.printf("Firmware: V19 Unified CAN Wheel Tuning & Ramp; unit=%d; revision=2026-11-19-v19-unified; bench=%s\n",
+        Serial.printf("Firmware: V19 Unified CAN Wheel Tuning & Ramp; unit=%d; revision=2026-11-19-v19-unified-manual60; bench=%s\n",
             UNIT_ID, ENABLE_BENCH_DIAGNOSTICS ? "on" : "off");
         return;
     }
@@ -2991,8 +2991,9 @@ void handleCommand(String command) {
                 Serial.println(why); return;
             }
         }
-        Serial.printf("Manual actuator power=%d/127 (%.1f%%); reboot default=40. No motion.\n",
-            actuator_telemetry.manual_power, actuator_telemetry.manual_power * 100.0f / 127.0f);
+        Serial.printf("Manual actuator power=%d/127 (%.1f%%); reboot default=%d. No motion.\n",
+            actuator_telemetry.manual_power, actuator_telemetry.manual_power * 100.0f / 127.0f,
+            actuator_live::Telemetry::DEFAULT_MANUAL_POWER);
         return;
     }
     if (command == "act stop") {
@@ -3162,7 +3163,7 @@ void setup() {
     delay(300);
 
     Serial.println("Climber MCU bring-up firmware");
-    Serial.println("Live telemetry revision: 2026-11-19-v19-unified (200 ms, wheel 35 A / trip 50 A)");
+    Serial.println("Live telemetry revision: 2026-11-19-v19-unified-manual60 (200 ms, wheel 35 A / trip 50 A)");
 #if ENABLE_BENCH_DIAGNOSTICS
     if (UNIT_ID == 0) {
         Serial.println("Unit 0 diagnostic revision 2026-09-10: settled center verification; act config; bounded center probe.");

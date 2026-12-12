@@ -30,6 +30,12 @@
     "stderr": ""
   },
   {
+    "test": "manual_default_and_drive_guards",
+    "returncode": 0,
+    "output": "manual default 60: no motion; full-6S drive, startup, voltage, current, stale-data, fault and stop checks passed\n",
+    "stderr": ""
+  },
+  {
     "test": "unit_config_matrix",
     "returncode": 0,
     "output": "unit_config unit 0 bench=0: passed\nunit_config unit 0 bench=1: passed\nunit_config unit 1 bench=0: passed\nunit_config unit 1 bench=1: passed\nunit_config unit 2 bench=0: passed\nunit_config unit 2 bench=1: passed\nunit_config unit 3 bench=0: passed\nunit_config unit 3 bench=1: passed\n",
