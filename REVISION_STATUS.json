@@ -1,16 +1,71 @@
 {
-  "revision": "V18 GUI Actuator Recovery",
-  "base": "/home/frc-orin/V17-FarmBot21SEP2026-CurrentPersistence",
-  "scope": "GUI only; source copies under units remain V17 references",
-  "firmware_changed": false,
-  "firmware_flashed": false,
-  "motion_tested": false,
-  "current_limits_changed": false,
-  "hardware_writes": "Stationary zero-only actuator Stop during diagnostics; no wheel fault clearing",
-  "unit1_usb_missing_at_inspection": true,
-  "wheel0_fault": "VELOCITY_LIMIT_VIOLATION; reported encoder motion opposite target; unresolved cause",
-  "wheel3_fault": "DC_BUS_UNDER_VOLTAGE latched; CAN currently responds; historical GUI gaps during blocking Stop",
-  "verification": "158 automated GUI/transport/recovery tests passed; no hardware motion tested",
-  "wheel0_current_check": "IDLE and disarmed, 0 A bus / 0 W; Iq retained 29.786 A",
-  "ready": "GUI update ready; firmware remains V17"
+  "revision": "V19 Unified CAN Wheel Tuning & Ramp",
+  "source_commit": "98fcd3d",
+  "canonical_project": "firmware/climber_mcu",
+  "firmware_changed": true,
+  "firmware_flashed": true,
+  "runtime_verified_units": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "firmware_source_modified_during_deployment": false,
+  "gui_source_modified_during_deployment": false,
+  "evidence": "evidence/v19-deployment-20261209",
+  "verification": "Four fresh builds; 164 GUI tests; 240 persistence/tuning checks; 52 actuator-stop scenarios; 8 unit/bench configurations; 4 synthetic UART checks",
+  "physical_confirmation": "Stationary, supported, and everyone clear; Arm 1 can spin freely for brief 5 RPM test",
+  "motion_command_tested": true,
+  "speed_tracking_verified": false,
+  "motion_test_unit": 1,
+  "ramp_unchanged_in_test": true,
+  "odrive_nvm_saved": true,
+  "current_limits_changed": {
+    "unit": 1,
+    "before_amps": [
+      65,
+      85
+    ],
+    "after_amps": [
+      35,
+      50
+    ],
+    "scope": "RAM only, by normal V19 Go"
+  },
+  "initializing_observed": "Transient 0x1 during current limit reconfiguration; cleared without an error-clear command",
+  "remaining_issues": [
+    "Unit 0 still has no ODrive CAN response; unit 2 node 0 saved and CAN verified after restart",
+    "Reported ramp reset not reproduced on Arm 1; other units not motion-tested",
+    "Arm 1 encoder stayed near zero during brief 5 RPM command; speed tracking not established",
+    "V19 Go still applies 35/50 A motor current limits; u2 flash values are 65/85 A"
+  ],
+  "historical_status_backup": "evidence/v19-deployment-20261209/before-REVISION_STATUS.json",
+  "u2_can_node_fix": {
+    "previous_node_id": 63,
+    "node_id": 0,
+    "CAN_verified": true,
+    "saved": true,
+    "evidence": "evidence/u2-can-node-fix-20261209/REPORT.txt",
+    "save_verified_after_restart": true,
+    "save_evidence": "evidence/u2-reference-confirmation-20261209/REPORT.txt"
+  },
+  "u2_reference_configuration": {
+    "reference": "FarmBot-arm0-ODrive-S1.json",
+    "reference_sha256": "343c59c6af20e4384ecbc4d259f7290a6c6e2bce79165a6046a0891b58697635",
+    "saved": true,
+    "verified_after_restart": true,
+    "save_started_utc": "2026-12-09T22:02:47.090023+00:00",
+    "motor_current_soft_max_amps": 65,
+    "motor_current_hard_max_amps": 85,
+    "vel_ramp_rate_turns_per_second_squared": 40,
+    "trap_traj_accel_limit_turns_per_second_squared": 30,
+    "can_node_id": 0,
+    "unit_calibration_preserved": true,
+    "unreadable_endpoint_reference_fields": 3,
+    "evidence": "evidence/u2-reference-confirmation-20261209/REPORT.txt"
+  },
+  "odrive_nvm_saved_during_v19_deployment": false,
+  "odrive_nvm_saved_units": [
+    2
+  ]
 }

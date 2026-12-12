@@ -1,9 +1,29 @@
 {
   "actuator_select_buttons": [
-    3,
-    0,
-    1,
-    2
+    {
+      "kind": "hat",
+      "index": 0,
+      "x": 0,
+      "y": 1
+    },
+    {
+      "kind": "hat",
+      "index": 0,
+      "x": -1,
+      "y": 0
+    },
+    {
+      "kind": "hat",
+      "index": 0,
+      "x": 0,
+      "y": -1
+    },
+    {
+      "kind": "hat",
+      "index": 0,
+      "x": 1,
+      "y": 0
+    }
   ],
   "actuator_pulse_fwd_button": 4,
   "actuator_pulse_rev_button": {
@@ -19,31 +39,11 @@
     "rest": -1.0,
     "direction": 1
   },
-  "speed_increase_button": {
-    "kind": "axis",
-    "index": 1,
-    "rest": 0.00390625,
-    "direction": -1
-  },
-  "speed_decrease_button": {
-    "kind": "axis",
-    "index": 1,
-    "rest": 0.00390625,
-    "direction": 1
-  },
-  "stop_button": 12,
-  "actuator_pair_02_button": {
-    "kind": "hat",
-    "index": 0,
-    "x": 0,
-    "y": 1
-  },
-  "actuator_pair_13_button": {
-    "kind": "hat",
-    "index": 0,
-    "x": 0,
-    "y": -1
-  },
+  "speed_increase_button": 3,
+  "speed_decrease_button": 1,
+  "stop_button": 10,
+  "actuator_pair_02_button": 0,
+  "actuator_pair_13_button": 2,
   "input_alias_groups": [
     [
       {
