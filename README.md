@@ -7,7 +7,7 @@ Standalone ESP32 USB bring-up firmware, ODrive/RoboClaw tuning and persistence t
 Firmware revision `2026-11-19-v19-unified` consolidates the four diverged `units/arm0`–`units/arm3` bring-up projects into a single PlatformIO project (`firmware/climber_mcu/`) and adds GUI controls and live fault decoding for the V19 ODrive CAN wheel tuning and 35 A / 50 A current-limit settings.
 
 ### Firmware Unification & Packaging
-- **Single canonical project:** Replaced the four separate `units/arm0`–`units/arm3` source trees with `firmware/climber_mcu/` (`platformio.ini` targeting `espressif32@7.0.0`, default envs `bringup_unit0`–`bringup_unit3`, opt-in bench envs `bringup_unit0_bench` and `bringup_unit2_bench`). Legacy per-arm sources were moved to `archive/pre-unification-units/`; rollback `.bin` images remain in `units/arm{0..3}/firmware_images/`.
+- **Single canonical project:** Replaced the four separate `units/arm0`–`units/arm3` source trees with `firmware/climber_mcu/` (`platformio.ini` targeting `espressif32@7.0.0`, normal targets `bringup_unit0`–`bringup_unit3` (default: `bringup_unit0`), opt-in bench envs `bringup_unit0_bench` and `bringup_unit2_bench`). Legacy per-arm sources were moved to `archive/pre-unification-units/`; rollback `.bin` images remain in `units/arm{0..3}/firmware_images/`.
 - **Declarative per-unit config (`firmware/climber_mcu/src/unit_config.h`):** Centralizes genuine hardware differences by `UNIT_ID`:
   - CAN pins: `D9` TX / `D10` RX on Unit 1; `D8` TX / `D9` RX on Units 0, 2, 3.
   - Minimum encoder stroke: `1330` ticks on Unit 2; `1350` ticks on Units 0, 1, 3.
@@ -33,11 +33,11 @@ Firmware revision `2026-11-19-v19-unified` consolidates the four diverged `units
 ### Verification Scope (V19)
 - **Built offline:** `python3 build_all.py` built `bringup_unit{0..3}_v19_unified.bin` under `units/arm{0..3}/firmware_images/` (`bringup_unit0_bench` and `bringup_unit2_bench` also compiled cleanly).
 - **Offline host tests passing:** `verify_persistence.py` passed all ASan/UBSan C++ persistence & tuning tests (`76` wheel persistence, `101` wheel tuning, `42` actuator persistence, `21` runtime adapter), 4-unit open-loop stop (`13` scenarios × 4 units), `unit_config.h` matrix (`8` combos), and `roboclaw_v448` synthetic-UART (`4` checks). `Gui/test_controller_inputs.py` passed `29/29`, alongside standalone `odrive_live` fault checks and `WHEEL_TUNING_PARAMS` parity checks.
-- **Pending on-robot / Orin checks:** Full Tk/`pyserial` GUI tests (`Gui/test_*.py`) on the Jetson Orin Python+Tk environment, and staged pilot flashing + stationary/unloaded hardware validation (`FIRMWARE_MAP.json` still reflects the physically installed V17 images until flashed).
+- **Jetson deployment, 2026-12-09:** All four ESP32s received fresh builds from canonical V19 source and report the correct unit, node 0, revision, and bench-off setting. All 164 GUI tests and the firmware host checks pass. Actuators were stationary; wheels 1 and 3 confirmed IDLE. Wheels 0 and 2 still have no CAN response. See [deployment evidence](evidence/v19-deployment-20261209/REPORT.txt) and the current `FIRMWARE_MAP.json` for live settings and the bounded Arm 1 ramp check.
 
 ---
 
-## V18 — GUI Actuator Recovery
+## V18 — GUI Actuator Recovery (historical)
 
 This is a GUI update compatible with the V17 ESP32 firmware already installed. It does not require a firmware flash. V17 and its logs remain preserved in their existing folder. The USB bring-up GUI is separate from the micro-ROS packages.
 
@@ -68,7 +68,7 @@ The button cannot override an active RoboClaw fault, a pressed destination limit
 
 No motion test, firmware upload, calibration, current-limit change, or nonvolatile save was performed for this update. The requested operating settings remain 35 A / 38 A for ODrive and a maximum 6.75 A for the actuator; this revision does not raise them. Physical reversal remains untested.
 
-The copied `units/` and persistence helpers are the pre-existing V17 source/reference package, not newly built V18 firmware. `FIRMWARE_MAP.json` describes that prior deployment. Do not interpret the GUI revision number as an ESP32 firmware update.
+The copied `units/` and persistence helpers are the pre-existing V17 source/reference package, not newly built V18 firmware. The prior deployment map is preserved in `evidence/v19-deployment-20261209/before-FIRMWARE_MAP.json`; the root `FIRMWARE_MAP.json` now records V19. A GUI revision number alone does not establish the installed ESP32 version.
 
 Current diagnostics are recorded under the preserved V17 `evidence/all-recovery-status-20260922T065347Z/` and `evidence/actuator-stop-readback-20260922T065726Z/` directories. Historical GUI evidence is in its `logs/` directory, sessions `20260922T064702Z-5963-8193c6c2` and `20260922T065008Z-6020-b5a3a736`.
 
