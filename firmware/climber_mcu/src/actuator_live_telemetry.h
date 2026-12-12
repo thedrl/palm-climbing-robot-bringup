@@ -14,8 +14,9 @@ public:
     bool enabled=true,foreground=false,manual=false,known_idle=false,fault=false;
     bool drain_required=false;
     uint8_t channel=1;
-    int command_power=0,manual_power=40;
+    static constexpr int DEFAULT_MANUAL_POWER=60;
     static constexpr int MAX_MANUAL_POWER=60;
+    int command_power=0,manual_power=DEFAULT_MANUAL_POWER;
     uint32_t last_command=0,sequence=0;
     Value current,pwm,voltage,limit,error;
     void invalidate(){current={};pwm={};voltage={};limit={};error={};usb_.clear();}

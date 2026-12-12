@@ -2,6 +2,10 @@
 
 Standalone ESP32 USB bring-up firmware, ODrive/RoboClaw tuning and persistence tools, and non-ROS USB supervisor GUI for the `palm-tree-climber` robot.
 
+## Manual actuator default — 2026-12-11
+
+The `2026-11-19-v19-unified-manual60` build defaults manual actuator power to **60/127 (47.2%)** on all four units. The GUI starts at the same value. `act power` reports the compiled reboot default; temporary `act power N` changes still reset at reboot. Homing power stays at 40, and the existing fresh-telemetry, 6.75 A current-limit, and nominal 12 V average-voltage checks still apply before manual motion. Startup continues to command Stop.
+
 ## V19 — Unified ESP32 Firmware & GUI CAN Controls
 
 Firmware revision `2026-11-19-v19-unified` consolidates the four diverged `units/arm0`–`units/arm3` bring-up projects into a single PlatformIO project (`firmware/climber_mcu/`) and adds GUI controls and live fault decoding for the V19 ODrive CAN wheel tuning and 35 A / 50 A current-limit settings.

@@ -130,6 +130,132 @@ int main() {
     return "\n".join(outputs) + "\n"
 
 
+def test_manual_default_and_drive_guards() -> str:
+    """Exercise the actual manual-drive path with the reboot default and synthetic readings."""
+    source = (SRC_DIR / "bringup.cpp").read_text()
+    start = "bool actuatorDriveChannelOpenLoop(uint8_t channel, int power) {"
+    drive = start + source.split(start, 1)[1].split("\nint rampTowardPower(", 1)[0]
+    cpp_code = r"""
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <vector>
+#include "actuator_live_telemetry.h"
+
+struct Call { int channel, direction, power; };
+struct FakeRoboClaw {
+    std::vector<Call> calls;
+    bool ForwardM1(int, int power) { calls.push_back({1, 1, power}); return true; }
+    bool BackwardM1(int, int power) { calls.push_back({1, -1, power}); return true; }
+    bool ForwardM2(int, int power) { calls.push_back({2, 1, power}); return true; }
+    bool BackwardM2(int, int power) { calls.push_back({2, -1, power}); return true; }
+} roboclaw;
+struct FakeSerial {
+    void println(const char*) {}
+} Serial;
+struct FakeGuard {
+    bool failed() const { return false; }
+    bool cancelled() const { return false; }
+} actuator_current_guard, actuator_voltage_guard;
+actuator_live::Telemetry actuator_telemetry;
+int roboclaw_addr = 128;
+uint8_t actuator_motor_channel = 1;
+uint32_t clock_ms = 1000;
+uint32_t millis() { return clock_ms; }
+uint8_t clampActuatorPower(int power) { return std::min(std::abs(power), 127); }
+// Isolate the real telemetry/permission checks from controller setting I/O.
+bool ensureActuatorVoltageCeiling() { return true; }
+bool ensureActuatorCurrentCeiling(uint8_t) { return true; }
+""" + drive + r"""
+void ready(bool manual = true) {
+    actuator_telemetry = actuator_live::Telemetry{};
+    actuator_telemetry.stopResult(true);
+    actuator_telemetry.voltage.set(clock_ms, 252);  // Full 6S, in tenths of a volt.
+    actuator_telemetry.current.set(clock_ms, 0, 0);
+    actuator_telemetry.pwm.set(clock_ms, 0, 0);
+    actuator_telemetry.limit.set(clock_ms, 674);
+    actuator_telemetry.error.set(clock_ms, 0x03000000);
+    actuator_telemetry.manual = manual;
+    roboclaw.calls.clear();
+}
+void rejected(int power) {
+    assert(!actuatorDriveOpenLoop(power));
+    assert(roboclaw.calls.empty());
+    assert(actuator_telemetry.command_power == 0);
+}
+int main() {
+    // Reboot selects 60 without requesting motion or bypassing startup telemetry.
+    assert(actuator_telemetry.manual_power == 60);
+    assert(actuator_telemetry.command_power == 0);
+    assert(!actuator_telemetry.manual);
+    assert(actuator_telemetry.state(clock_ms) != actuator_live::MOVING);
+    assert(roboclaw.calls.empty());
+    actuator_telemetry.manual = true;
+    rejected(8);  // Even the first ramp step waits for valid readings.
+
+    // Selecting the default while stopped remains a settings-only operation.
+    ready(false);
+    assert(actuator_telemetry.setManualPower(60, clock_ms) == nullptr);
+    assert(actuator_telemetry.command_power == 0);
+    assert(actuator_telemetry.known_idle);
+    assert(!actuator_telemetry.manual);
+    assert(roboclaw.calls.empty());
+
+    // Full nominal 6S is allowed in both directions at the 60/127 ceiling.
+    for (int power : {60, -60}) {
+        ready();
+        assert(actuatorDriveOpenLoop(power));
+        assert(roboclaw.calls.size() == 1);
+        assert(roboclaw.calls[0].channel == 1);
+        assert(roboclaw.calls[0].direction == (power > 0 ? 1 : -1));
+        assert(roboclaw.calls[0].power == 60);
+        assert(actuator_telemetry.command_power == power);
+    }
+
+    // Check the selected ceiling, not merely the smaller first ramp command.
+    ready();
+    actuator_telemetry.voltage.set(clock_ms, 255);  // 25.5 * 60 / 127 > 12 V.
+    rejected(8);
+
+    ready();
+    actuator_telemetry.limit.set(clock_ms, 676);  // 6.76 A exceeds the 6.75 A ceiling.
+    rejected(8);
+
+    ready();
+    actuator_telemetry.voltage.set(clock_ms - 601, 252);
+    rejected(8);
+
+    ready();
+    actuator_telemetry.error.set(clock_ms, 0x03000001);  // A real fault bit.
+    rejected(8);
+
+    // Stop must remain available even when readings are missing and faulted.
+    actuator_telemetry = actuator_live::Telemetry{};
+    actuator_telemetry.manual = true;
+    actuator_telemetry.fault = true;
+    roboclaw.calls.clear();
+    assert(actuatorDriveOpenLoop(0));
+    assert(roboclaw.calls.size() == 2);
+    for (const auto& call : roboclaw.calls) assert(call.power == 0);
+    std::cout << "manual default 60: no motion; full-6S drive, startup, voltage, current, stale-data, fault and stop checks passed\n";
+    return 0;
+}
+"""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        cpp = Path(tmpdir) / "manual_default.cpp"
+        binary = Path(tmpdir) / "manual_default"
+        cpp.write_text(cpp_code)
+        _run([
+            "g++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+            "-fsanitize=address,undefined", f"-I{SRC_DIR}",
+            str(cpp), "-o", str(binary),
+        ])
+        return _run([str(binary)])
+
+
 def test_unit_config_matrix() -> str:
     """Verify unit_config.h pins, stroke floor, traits, and bench toggle for units 0..3."""
     cpp_code = r"""
@@ -372,6 +498,7 @@ def run_all() -> list[dict]:
     results = []
     for name, fn in (
         ("open_loop_stop_all_units", test_open_loop_stop_all_units),
+        ("manual_default_and_drive_guards", test_manual_default_and_drive_guards),
         ("unit_config_matrix", test_unit_config_matrix),
         ("roboclaw_v448_rx_sync_and_replies", test_roboclaw_v448_rx_sync_and_replies),
     ):
