@@ -97,8 +97,8 @@ class Recovery:
                         raise RuntimeError('fresh readings do not confirm idle/zero PWM')
                     if sample.channel != 1 or abs(sample.values[1]) > 50:
                         raise RuntimeError('fresh M1 current/channel does not confirm the stopped actuator')
-                    if not 670 <= sample.values[5] <= 675:
-                        raise RuntimeError('fresh actuator current limit is outside 6.70–6.75 A')
+                    if not 795 <= sample.values[5] <= 800:
+                        raise RuntimeError('fresh actuator current limit is outside 7.95–8.00 A')
                     remaining = status & ~0x03000000
                     if remaining:
                         self.report(unit.index, f'Stop acknowledged; zero PWM. Controller status remains 0x{status:08X}; inspect Unit diagnostics.')

@@ -2645,7 +2645,7 @@ void printHelp() {
     Serial.println("  act voltage apply  verify/apply 25.2 V max with zero PWM; no movement");
     Serial.println("  act voltage restore-min N  restore recorded minimum by one raw count; no movement");
     Serial.println("  act limits         read both raw current-limit fields; no changes");
-    Serial.println("  act current        stop, set/verify 6.75 A ceiling; no move");
+    Serial.println("  act current        stop, set/verify 8.00 A ceiling; no move");
     Serial.println("  act current save   save verified current/configuration; RoboClaw resets; prior Stop required");
     Serial.println("  w0 current save    save verified 35/50 A configuration; ODrive resets; healthy IDLE required");
     Serial.println("  act power N        manual drive ceiling 1..60; change only while stopped");
@@ -2757,7 +2757,7 @@ void handleCommand(String command) {
         return;
     }
     if (command == "firmware") {
-        Serial.printf("Firmware: V19 Unified CAN Wheel Tuning & Ramp; unit=%d; revision=2026-11-19-v19-unified-manual60; bench=%s\n",
+        Serial.printf("Firmware: V19 Unified CAN Wheel Tuning & Ramp; unit=%d; revision=2026-11-19-v19-unified-manual60-current8a; bench=%s\n",
             UNIT_ID, ENABLE_BENCH_DIAGNOSTICS ? "on" : "off");
         return;
     }
@@ -2970,7 +2970,7 @@ void handleCommand(String command) {
         }
         if (ensureActuatorCurrentCeiling(actuator_motor_channel)) {
             actuator_scope.touches = false; // Both zero commands acknowledged; resume idle polling.
-            Serial.printf("Actuator M%u limit readback: %.2f A; target <=6.75 A.\n",
+            Serial.printf("Actuator M%u limit readback: %.2f A; target <=8.00 A.\n",
                 actuator_motor_channel, actuator_telemetry.limit.a / 100.0f);
         }
         return;
@@ -3163,7 +3163,7 @@ void setup() {
     delay(300);
 
     Serial.println("Climber MCU bring-up firmware");
-    Serial.println("Live telemetry revision: 2026-11-19-v19-unified-manual60 (200 ms, wheel 35 A / trip 50 A)");
+    Serial.println("Live telemetry revision: 2026-11-19-v19-unified-manual60-current8a (200 ms, wheel 35 A / trip 50 A)");
 #if ENABLE_BENCH_DIAGNOSTICS
     if (UNIT_ID == 0) {
         Serial.println("Unit 0 diagnostic revision 2026-09-10: settled center verification; act config; bounded center probe.");

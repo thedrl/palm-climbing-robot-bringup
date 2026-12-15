@@ -9,7 +9,7 @@ struct Fake {
     int reads=0,writes=0,stops=0;uint32_t time=0;
     SendResult sent=SendResult::ACKNOWLEDGED;
     Snapshot state;
-    Fake(){strcpy(state.version,"USB Roboclaw 2x7A v4.4.8");state.current[2]=2;state.current[3]=162;state.timeout=2;state.config[1]=0x63;}
+    Fake(){strcpy(state.version,"USB Roboclaw 2x7A v4.4.8");state.current[2]=3;state.current[3]=31;state.timeout=2;state.config[1]=0x63;}
     bool eligible(){return can;}bool attempted(){return has_attempt;}bool cancelled(){return cancel;}
     bool capture(Snapshot&s){++reads;s=state;if(reads>1&&changed)s.pins[0]^=1;if(cancel_after_capture)cancel=true;return read_ok&&!(post_unreadable&&reads>1);}
     bool stopped(){++stops;return stop;}
@@ -29,7 +29,8 @@ int main(){
     for(uint16_t config:{uint16_t(0),uint16_t(0x0062),uint16_t(0x0061),uint16_t(0x0073),uint16_t(0x0163),uint16_t(0x8063)}){
         Fake f;f.state.config[0]=config>>8;f.state.config[1]=config;run(f,Result::UNSAFE_STARTUP,0);
     }
-    for(uint32_t n:{0U,669U,676U,917U}){Fake f;f.state.current[0]=n>>24;f.state.current[1]=n>>16;f.state.current[2]=n>>8;f.state.current[3]=n;run(f,Result::CURRENT_NOT_PREPARED,0);}
+    for(uint32_t n:{795U,800U}){Fake f;f.state.current[0]=n>>24;f.state.current[1]=n>>16;f.state.current[2]=n>>8;f.state.current[3]=n;run(f,Result::VERIFIED,1);}
+    for(uint32_t n:{0U,794U,801U,917U}){Fake f;f.state.current[0]=n>>24;f.state.current[1]=n>>16;f.state.current[2]=n>>8;f.state.current[3]=n;run(f,Result::CURRENT_NOT_PREPARED,0);}
     {Fake f;f.stop=false;run(f,Result::NOT_STOPPED,0);}
     {Fake f;f.cancel_after_capture=true;run(f,Result::CANCELLED,0);}
     {Fake f;f.cancel_after_write=true;run(f,Result::CANCELLED,1);}

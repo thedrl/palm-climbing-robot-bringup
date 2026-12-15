@@ -1,6 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <string.h>
+#include "actuator_current_limit.h"
 namespace actuator_persistence {
 struct Snapshot {
     uint8_t current[16]={}; // M1 max/regen, then M2 max/regen, unchanged raw fields.
@@ -30,7 +31,7 @@ inline bool safeStartup(const Snapshot&s){
     for(uint8_t pin:s.pins)if(pin!=0)return false;
     return true;
 }
-inline bool bounded(const Snapshot&s){const uint32_t n=be32(s.current);return n>=670&&n<=675;}
+inline bool bounded(const Snapshot&s){return actuator_current::Guard::matches(be32(s.current));}
 inline bool equal(const Snapshot&a,const Snapshot&b){
     return memcmp(a.current,b.current,sizeof(a.current))==0&&memcmp(a.voltage,b.voltage,sizeof(a.voltage))==0&&
         memcmp(a.config,b.config,sizeof(a.config))==0&&memcmp(a.pins,b.pins,sizeof(a.pins))==0&&

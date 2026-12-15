@@ -176,7 +176,7 @@ void ready(bool manual = true) {
     actuator_telemetry.voltage.set(clock_ms, 252);  // Full 6S, in tenths of a volt.
     actuator_telemetry.current.set(clock_ms, 0, 0);
     actuator_telemetry.pwm.set(clock_ms, 0, 0);
-    actuator_telemetry.limit.set(clock_ms, 674);
+    actuator_telemetry.limit.set(clock_ms, 799);
     actuator_telemetry.error.set(clock_ms, 0x03000000);
     actuator_telemetry.manual = manual;
     roboclaw.calls.clear();
@@ -189,6 +189,7 @@ void rejected(int power) {
 int main() {
     // Reboot selects 60 without requesting motion or bypassing startup telemetry.
     assert(actuator_telemetry.manual_power == 60);
+    assert(actuator_live::Telemetry::MAX_MANUAL_POWER == 60);
     assert(actuator_telemetry.command_power == 0);
     assert(!actuator_telemetry.manual);
     assert(actuator_telemetry.state(clock_ms) != actuator_live::MOVING);
@@ -204,15 +205,23 @@ int main() {
     assert(!actuator_telemetry.manual);
     assert(roboclaw.calls.empty());
 
-    // Full nominal 6S is allowed in both directions at the 60/127 ceiling.
-    for (int power : {60, -60}) {
+    // The current-limit change does not raise the manual power ceiling.
+    assert(actuator_telemetry.setManualPower(61, clock_ms) != nullptr);
+    assert(actuator_telemetry.manual_power == 60);
+    assert(roboclaw.calls.empty());
+
+    // Full nominal 6S is allowed with a rounded or exact 8 A controller limit.
+    for (int limit : {799, 800}) {
+      for (int power : {60, -60}) {
         ready();
+        actuator_telemetry.limit.set(clock_ms, limit);
         assert(actuatorDriveOpenLoop(power));
         assert(roboclaw.calls.size() == 1);
         assert(roboclaw.calls[0].channel == 1);
         assert(roboclaw.calls[0].direction == (power > 0 ? 1 : -1));
         assert(roboclaw.calls[0].power == 60);
         assert(actuator_telemetry.command_power == power);
+      }
     }
 
     // Check the selected ceiling, not merely the smaller first ramp command.
@@ -221,8 +230,25 @@ int main() {
     rejected(8);
 
     ready();
-    actuator_telemetry.limit.set(clock_ms, 676);  // 6.76 A exceeds the 6.75 A ceiling.
+    actuator_telemetry.limit.set(clock_ms, 801);  // 8.01 A exceeds the 8 A ceiling.
     rejected(8);
+
+    // Raising the current setting preserves stop-on-overcurrent behavior.
+    // 0x02010000 is the observed M2-idle plus M1-overcurrent status.
+    for (int power : {60, -60}) {
+        ready();
+        actuator_telemetry.limit.set(clock_ms, 800);
+        assert(actuatorDriveOpenLoop(power));
+        roboclaw.calls.clear();
+        actuator_telemetry.error.set(clock_ms, 0x02010000);
+        assert(!actuatorDriveOpenLoop(power));
+        assert(roboclaw.calls.empty());  // Never send another nonzero refresh.
+        assert(actuator_telemetry.manual_power == 60);
+        assert(actuatorDriveOpenLoop(0));  // Fault never blocks the stop path.
+        assert(roboclaw.calls.size() == 2);
+        for (const auto& call : roboclaw.calls) assert(call.power == 0);
+        assert(actuator_telemetry.command_power == 0);
+    }
 
     ready();
     actuator_telemetry.voltage.set(clock_ms - 601, 252);
@@ -240,7 +266,7 @@ int main() {
     assert(actuatorDriveOpenLoop(0));
     assert(roboclaw.calls.size() == 2);
     for (const auto& call : roboclaw.calls) assert(call.power == 0);
-    std::cout << "manual default 60: no motion; full-6S drive, startup, voltage, current, stale-data, fault and stop checks passed\n";
+    std::cout << "manual default 60: no motion; full-6S drive, 8 A ceiling, overcurrent stop, startup, voltage, stale-data and fault checks passed\n";
     return 0;
 }
 """

@@ -18,7 +18,7 @@ struct Uart {
     std::deque<uint8_t>rx;std::vector<std::vector<uint8_t>>writes;
     bool corrupt=false,ack=true,silent=false,partial=false;int room=128;
     std::vector<uint8_t> config={0,0x63},pins={0,0,0,0,0};
-    std::vector<uint8_t> current={0,0,2,162,0,0,3,148};
+    std::vector<uint8_t> current={0,0,3,31,0,0,3,148};
     int available(){return rx.size();}int read(){if(rx.empty())return -1;int n=rx.front();rx.pop_front();return n;}
     int availableForWrite(){return room;}
     size_t write(const uint8_t*p,size_t n){
@@ -56,11 +56,18 @@ int main(){
     reset();actuator_telemetry.known_idle=false;assert(!saveActuatorCurrentLimits()&&RoboSerial.writes.empty());
     reset();Serial.pending=1;assert(!saveActuatorCurrentLimits()&&RoboSerial.writes.empty()&&Serial.pending==1);
     reset();actuator_motor_channel=2;assert(!saveActuatorCurrentLimits()&&RoboSerial.writes.empty());
-    reset();RoboSerial.current[3]=0xad;assert(!saveActuatorCurrentLimits()&&saves()==0);
+    for(uint32_t n:{795U,800U}){
+        reset();RoboSerial.current[2]=n>>8;RoboSerial.current[3]=n;
+        assert(saveActuatorCurrentLimits()&&saves()==1);
+    }
+    for(uint32_t n:{0U,794U,801U,917U}){
+        reset();RoboSerial.current[2]=n>>8;RoboSerial.current[3]=n;
+        assert(!saveActuatorCurrentLimits()&&saves()==0);
+    }
     reset();RoboSerial.partial=true;assert(!saveActuatorCurrentLimits()&&saves()==0);
     for(int pin:{1,2}){for(uint8_t mode:{uint8_t(0xe2),uint8_t(0xf2)}){reset();RoboSerial.pins[pin]=mode;assert(!saveActuatorCurrentLimits()&&saves()==0);}}
     for(uint16_t config:{uint16_t(0),uint16_t(0x0062),uint16_t(0x0061),uint16_t(0x0073),uint16_t(0x0163)}){
         reset();RoboSerial.config={uint8_t(config>>8),uint8_t(config)};assert(!saveActuatorCurrentLimits()&&saves()==0);
     }
-    std::cout<<"PASS 21 runtime adapter checks\n";
+    std::cout<<"PASS 26 runtime adapter checks\n";
 }

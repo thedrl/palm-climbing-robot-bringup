@@ -14,13 +14,13 @@
   {
     "test": "test_actuator_persistence",
     "returncode": 0,
-    "output": "PASS 42 persistence policy checks\n",
+    "output": "PASS 44 persistence policy checks\n",
     "stderr": ""
   },
   {
     "test": "test_actuator_persistence_runtime",
     "returncode": 0,
-    "output": "PASS 21 runtime adapter checks\n",
+    "output": "PASS 26 runtime adapter checks\n",
     "stderr": ""
   },
   {
@@ -32,7 +32,7 @@
   {
     "test": "manual_default_and_drive_guards",
     "returncode": 0,
-    "output": "manual default 60: no motion; full-6S drive, startup, voltage, current, stale-data, fault and stop checks passed\n",
+    "output": "manual default 60: no motion; full-6S drive, 8 A ceiling, overcurrent stop, startup, voltage, stale-data and fault checks passed\n",
     "stderr": ""
   },
   {

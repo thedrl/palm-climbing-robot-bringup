@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "odrive_live_usb.h"
+#include "actuator_current_limit.h"
 namespace actuator_live {
 struct Value {
     uint32_t at=0; bool seen=false; int32_t a=0,b=0;
@@ -38,7 +39,7 @@ public:
     const char* raisedPowerCheck(int target,uint32_t now)const {
         if(!enabled || fault)return "Telemetry must be enabled and healthy; press Stop.";
         if(!fresh(voltage,now)||!fresh(current,now)||!fresh(pwm,now)||!fresh(error,now))return "Fresh voltage/current/PWM/status readings required.";
-        if(!fresh(limit,now,30000)||limit.a<=0||limit.a>675)return "Read and verify the RoboClaw current limit (must be at most 6.75 A).";
+        if(!fresh(limit,now,30000)||limit.a<=0||limit.a>int32_t(actuator_current::TARGET_RAW))return "Read and verify the RoboClaw current limit (must be at most 8.00 A).";
         if((uint32_t(error.a)&~uint32_t(0x03000000))!=0)return "RoboClaw reports a fault/warning; inspect diagnostics.";
         if(voltage.a<=0 || int64_t(voltage.a)*target > 120LL*127)return "Requested PWM exceeds the nominal 12 V average-voltage ceiling.";
         return nullptr;
