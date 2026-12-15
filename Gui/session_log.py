@@ -12,7 +12,7 @@ import threading
 import time
 import uuid
 
-REVISION = "V18 Actuator Recovery"
+REVISION = "V20 Actuator Monitor"
 MAX_RECORD_BYTES = 16384
 _OWN_LOG = re.compile(r"^climber-v18-\d{8}T\d{6}Z-\d+-[0-9a-f]{8}-\d{4,}\.jsonl$")
 
@@ -61,6 +61,11 @@ class SessionLog:
             if not self._warned:
                 self._warned=True
                 self._warnings.put(f'[logging] {detail}. Robot controls remain available.')
+
+    @property
+    def available(self):
+        """Whether new records can currently be enqueued."""
+        return not self._closed.is_set() and not self._failed.is_set()
 
     def pop_warning(self):
         try:return self._warnings.get_nowait()

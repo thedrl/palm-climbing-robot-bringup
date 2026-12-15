@@ -2757,7 +2757,7 @@ void handleCommand(String command) {
         return;
     }
     if (command == "firmware") {
-        Serial.printf("Firmware: V19 Unified CAN Wheel Tuning & Ramp; unit=%d; revision=2026-11-19-v19-unified-manual60-current8a; bench=%s\n",
+        Serial.printf("Firmware: V19 Unified CAN Wheel Tuning & Ramp; unit=%d; revision=2026-11-19-v19-unified-manual60-current8a-v20-actuator-monitor; bench=%s\n",
             UNIT_ID, ENABLE_BENCH_DIAGNOSTICS ? "on" : "off");
         return;
     }

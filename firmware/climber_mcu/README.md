@@ -3,6 +3,8 @@
 PlatformIO-based firmware for the ESP32 MCUs controlling each arm of the
 cylinder-climbing robot.
 
+For the active USB bring-up firmware, use the repository-root [build/flash workflow](../../README.md#reusable-firmware-build-and-flash). The architecture and build examples below describe the older ROS prototype.
+
 ## Architecture (Option C — Hybrid)
 
 Each MCU runs a local control loop with safety overrides while accepting

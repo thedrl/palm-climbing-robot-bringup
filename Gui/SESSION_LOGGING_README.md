@@ -1,9 +1,9 @@
-# V16 persistent diagnostic logs
+# Persistent diagnostic logs — V20 Actuator Monitor
 
 The GUI automatically records diagnostics under the revision folder's `logs/`.
 Each run has a unique session ID, shown in the existing console. Files are
-newline-delimited JSON named `climber-v16-<UTC>-<PID>-<session>-<part>.jsonl`.
-No extra command is needed to start recording.
+newline-delimited JSON named `climber-v18-<UTC>-<PID>-<session>-<part>.jsonl` (legacy filename prefix).
+No extra command is needed to start recording. The V20 monitor also records structured `actuator_monitor` events with current, encoder displacement and speed; see [Actuator Monitor](ACTUATOR_MONITOR_README.md).
 
 Records contain UTC and monotonic timestamps, session/revision information,
 GUI command requests and dispatch results, unit/USB mapping, console messages,

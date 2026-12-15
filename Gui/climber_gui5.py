@@ -68,6 +68,15 @@ _act_spec = importlib.util.spec_from_file_location(
 act_live = importlib.util.module_from_spec(_act_spec)
 sys.modules[_act_spec.name] = act_live
 _act_spec.loader.exec_module(act_live)
+_monitor_spec = importlib.util.spec_from_file_location(
+    "climber_actuator_monitor", os.path.join(os.path.dirname(os.path.abspath(__file__)), "actuator_monitor.py"))
+act_monitor = importlib.util.module_from_spec(_monitor_spec)
+sys.modules[_monitor_spec.name] = act_monitor
+_monitor_spec.loader.exec_module(act_monitor)
+_monitor_view_spec = importlib.util.spec_from_file_location(
+    "climber_actuator_monitor_view", os.path.join(os.path.dirname(os.path.abspath(__file__)), "actuator_monitor_view.py"))
+monitor_view = importlib.util.module_from_spec(_monitor_view_spec)
+_monitor_view_spec.loader.exec_module(monitor_view)
 _recovery_spec = importlib.util.spec_from_file_location(
     "climber_actuator_recovery", os.path.join(os.path.dirname(os.path.abspath(__file__)), "actuator_recovery.py"))
 recovery = importlib.util.module_from_spec(_recovery_spec)
@@ -256,7 +265,7 @@ class QueueWriter:
 class ClimberGUI:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("Climber Supervisor — V18 Actuator Recovery")
+        self.root.title("Climber Supervisor — V20 Actuator Monitor")
         available_width = max(640, self.root.winfo_screenwidth() - 80)
         available_height = max(480, self.root.winfo_screenheight() - 100)
         self.root.geometry(f"{min(1180, available_width)}x{min(800, available_height)}")
@@ -264,6 +273,13 @@ class ClimberGUI:
 
         self.live_store = live.TelemetryStore()
         self.act_store = act_live.TelemetryStore()
+        self.act_monitor = act_monitor.Monitor()
+        self._monitor_dispatch_lock = threading.RLock()
+        self._monitor_recording = True
+        self._monitor_trial = 0
+        self._monitor_error_units = set()
+        self._monitor_seen_samples = {}
+        self._monitor_display_states = {}
         self.act_vars = {}
         self.act_global_vars = {}
         self._live_after_id = None
@@ -409,6 +425,10 @@ class ClimberGUI:
         self._build_global_tab()
         for i in range(4):
             self._build_unit_tab(i)
+        monitor_tab = self._scrollable_tab("Actuator Monitor")
+        self.monitor_panel = monitor_view.MonitorPanel(
+            monitor_tab, on_mark=self._mark_actuator_monitor,
+            on_recording=self._set_monitor_recording, on_configure=self._configure_actuator_monitor)
         self._build_raw_tab()
         self._build_controller_tab()
 
@@ -1223,6 +1243,7 @@ class ClimberGUI:
     def _connect(self) -> None:
         self.live_store.clear()
         self.act_store.clear()
+        self._reset_actuator_monitor()
         raw_ports = [p.strip() for p in self.ports_var.get().split(",") if p.strip()]
         if not raw_ports:
             messagebox.showwarning("No ports", "Enter ports manually or click Auto-detect first.")
@@ -1292,6 +1313,7 @@ class ClimberGUI:
         self.units = []
         self.live_store.clear()
         self.act_store.clear()
+        self._reset_actuator_monitor()
         self.status_var.set("Not connected")
         self.connect_btn.config(state="normal")
         self.disconnect_btn.config(state="disabled")
@@ -1322,6 +1344,11 @@ class ClimberGUI:
             else:
                 self.output_queue.put("[actuator recovery] Wait for recovery to finish, or press Stop to cancel.")
                 return False
+        try:
+            self._invalidate_monitor_for_command(command)
+        except Exception as exc:
+            # Display-only bookkeeping must never prevent a motor command/Stop.
+            self._log_event("actuator_monitor_error", text=f"Reference invalidation failed: {exc}")
         self._log_event("command_request", command=command, units=[getattr(u, "index", None) for u in self.units])
         old_stdout = sys.stdout
         sys.stdout = QueueWriter(self.output_queue)
@@ -1359,10 +1386,120 @@ class ClimberGUI:
         # Save raw fragments before the live parsers hide telemetry from console.
         # Non-telemetry fault lines pass through this same per-unit hook.
         self._log_event("serial_receive", unit=unit, text=text)
+        if text.startswith("RoboClaw ResetEncoders command:") and hasattr(self, "act_monitor"):
+            with self._monitor_dispatch_lock:
+                self.act_monitor.configure(unit, act_monitor.Config())
+                self._log_event("actuator_monitor_reference_invalidated", units=[unit], command="encoder reset reply")
         pending = getattr(self, "_act_recovery", None)
         if pending is not None:
             pending.feed(unit, text)
-        return self.act_store.feed(unit, text) or self.live_store.feed(unit, text)
+        if self.act_store.feed(unit, text):
+            monitor = getattr(self, "act_monitor", None)
+            if monitor is not None:
+                try:
+                    with self._monitor_dispatch_lock:
+                        sample = self.act_store.sample(unit)
+                        # Only a newly completed snapshot may advance observation.
+                        # Mark/configure must never reuse a cached pre-mark sample.
+                        seen = getattr(self, "_monitor_seen_samples", None)
+                        if seen is None:
+                            seen = self._monitor_seen_samples = {}
+                        if sample is None or seen.get(unit) is sample:
+                            return True
+                        seen[unit] = sample
+                        record = monitor.observe(sample)
+                        if record is not None and self._monitor_recording:
+                            fields = dict(record)
+                            fields["sample_sequence"] = fields.pop("sequence", None)
+                            fields["trial"] = self._monitor_trial
+                            self._log_event("actuator_monitor", **fields)
+                except Exception as exc:
+                    # Observation must never break the serial reader or Stop delivery.
+                    if unit not in self._monitor_error_units:
+                        self._monitor_error_units.add(unit)
+                        self.output_queue.put(f"[monitor u{unit}] Observation unavailable: {exc}")
+                        self._log_event("actuator_monitor_error", unit=unit, text=str(exc))
+            return True
+        return self.live_store.feed(unit, text)
+
+    def _invalidate_monitor_for_command(self, command):
+        """Invalidate absolute contact windows before known encoder/axis changes."""
+        if not hasattr(self, "act_monitor"):
+            return
+        words = command.lower().split()
+        targets = {u.index for u in self.units if u.index in range(4)}
+        if not words:
+            return
+        head = words[0]
+        if head == "broadcast":
+            words = words[1:]
+        elif head.startswith("u") and head[1:].isdigit():
+            targets = {int(head[1:])} & targets
+            words = words[1:]
+        elif head.startswith("act") and head[3:].isdigit():
+            targets = {int(head[3:])} & targets
+            words = ["act"] + words[1:]
+        elif head.startswith("start") and head[5:].isdigit():
+            targets = {int(head[5:])} & targets
+            words = ["start"]
+        if words and words[0] == "start":
+            if len(words) > 1 and words[1] != "all":
+                selector = words[1].removeprefix("u")
+                targets &= {int(selector)} if selector.isdigit() else set()
+            reset = True
+        else:
+            if len(words) > 1 and words[0] == "act":
+                if words[1] == "all":
+                    words = ["act"] + words[2:]
+                elif words[1].isdigit():
+                    targets &= {int(words[1])}
+                    words = ["act"] + words[2:]
+            reset = (words in (["act", "enc", "reset"], ["act", "encoder", "reset"])
+                     or words[:2] in (["act", "center"], ["act", "use"], ["act", "reset"],
+                                      ["act", "bench"], ["act", "touch"]))
+        if not reset:
+            return
+        for unit in sorted(targets):
+            self._configure_actuator_monitor(unit)
+            inputs_map = getattr(self.monitor_panel, "inputs", {})
+            inputs = inputs_map.get(unit) if isinstance(inputs_map, dict) else None
+            if inputs:
+                for index, variable in enumerate(inputs):
+                    variable.set("Unset" if index == 1 else "")
+        if targets:
+            self._log_event("actuator_monitor_reference_invalidated", units=sorted(targets), command=command)
+
+    def _reset_actuator_monitor(self):
+        if hasattr(self, "act_monitor"):
+            with self._monitor_dispatch_lock:
+                self.act_monitor.reset()
+                self._monitor_error_units.clear()
+                self._monitor_seen_samples = {}
+                self._monitor_display_states = {}
+            if hasattr(self, "monitor_panel"):
+                self.monitor_panel.clear()
+
+    def _mark_actuator_monitor(self):
+        # This resets only host-side observation; never sends an encoder reset.
+        with self._monitor_dispatch_lock:
+            self._monitor_trial += 1
+            self.act_monitor.reset()
+            self._log_event("actuator_monitor_mark", trial=self._monitor_trial)
+        self.monitor_panel.clear()
+        self.output_queue.put(f"[monitor] Trial {self._monitor_trial}: next fresh positions become display references. No motor command sent.")
+
+    def _set_monitor_recording(self, enabled):
+        with self._monitor_dispatch_lock:
+            self._monitor_recording = bool(enabled)
+            self._log_event("actuator_monitor_recording", enabled=self._monitor_recording, trial=self._monitor_trial)
+
+    def _configure_actuator_monitor(self, unit, **values):
+        config = act_monitor.Config(**values)
+        with self._monitor_dispatch_lock:
+            self.act_monitor.configure(unit, config)
+            self._log_event("actuator_monitor_config", unit=unit, config=vars(config), trial=self._monitor_trial)
+        self.monitor_panel.clear(unit)
+        self.output_queue.put(f"[monitor u{unit}] Contact hints {'configured' if values else 'disabled'}; observation only.")
 
     @staticmethod
     def _unit_available(unit):
@@ -1450,6 +1587,26 @@ class ClimberGUI:
             self.act_global_vars[unit].set(f"{fields[1]} A")
             for variable, text in zip(self.act_vars[unit], fields):
                 variable.set(text)
+        panel = getattr(self, "monitor_panel", None)
+        if panel is not None:
+            now = time.monotonic()
+            rows = {u: self.act_monitor.snapshot(u, u in connected, now) for u in range(4)}
+            states = getattr(self, "_monitor_display_states", {})
+            for unit, row in rows.items():
+                state = (row.get("state"), row.get("reason"))
+                if states.get(unit) != state:
+                    self._log_event("actuator_monitor_state", unit=unit, state=state[0], reason=state[1], trial=self._monitor_trial)
+                    states[unit] = state
+            self._monitor_display_states = states
+            logger = getattr(self, "session_log", None)
+            available = logger is not None and logger.available
+            if not available:
+                status = "MONITOR LOGGING UNAVAILABLE — check the console. Live observation remains available."
+            elif self._monitor_recording:
+                status = f"Recording all four arms · trial {self._monitor_trial} · {logger.directory} · actuator_monitor events"
+            else:
+                status = "Monitor sample recording paused. Raw diagnostic logging continues."
+            panel.render(rows, status, logging_ok=available)
         self._live_after_id = self.root.after(live.DISPLAY_MS, self._refresh_live)
 
     def _poll_queue(self) -> None:
