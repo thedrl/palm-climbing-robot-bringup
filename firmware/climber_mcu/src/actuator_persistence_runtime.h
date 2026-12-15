@@ -110,7 +110,7 @@ bool saveActuatorCurrentLimits(){
         case Result::READ_FAILED:why="snapshot read failed; no save sent";break;
         case Result::UNSUPPORTED:why="requires USB Roboclaw 2x7A v4.4.8; no save sent";break;
         case Result::UNSAFE_STARTUP:why="requires known packet config 0x0063 and all input modes zero; reset could start motion, no save sent";break;
-        case Result::CURRENT_NOT_PREPARED:why="M1 current limit must already be 6.70-6.75 A; no save sent";break;
+        case Result::CURRENT_NOT_PREPARED:why="M1 current limit must already be 7.95-8.00 A; no save sent";break;
         case Result::NOT_STOPPED:why="zero PWM/M1 current and healthy status not confirmed";break;
         case Result::ALREADY_ATTEMPTED:why="one save was already attempted this ESP boot; no resend";break;
         case Result::TRANSMIT_FAILED:why="save packet not transmitted";break;

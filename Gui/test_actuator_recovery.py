@@ -31,6 +31,7 @@ class Board:
         self.fault = fault
         self.recovery = None
         self.sample_after = 0
+        self.current_limit_raw = 799
 
     def send(self, command, *, flush=True):
         self.history.append((self.index, command, flush))
@@ -55,7 +56,7 @@ class Board:
     def sample(self):
         if not self.sample_after: return None
         now = time.monotonic()
-        values = [240, 0, -97, 0, 0, 674, 0x03000000, 0, 60]
+        values = [240, 0, -97, 0, 0, self.current_limit_raw, 0x03000000, 0, 60]
         ages = [0, 0, 0, 1000, 0]
         state, channel, started = 1, 1, self.sample_after
         if self.fault == 'old': started = 0
@@ -104,6 +105,28 @@ class RecoveryTests(unittest.TestCase):
                 self.assertIn('not verified', dict(reports)[0])
                 self.assertIn('Software latch reset', dict(reports)[3])
 
+    def test_8a_current_limit_boundaries_are_verified(self):
+        for raw_limit in (795, 799, 800):
+            with self.subTest(raw_limit=raw_limit):
+                recovery, boards, history, reports = self.make()
+                boards[0].current_limit_raw = raw_limit
+                recovery.run()
+                self.assertIn('Software latch reset', dict(reports)[0])
+                self.assertEqual(history, [(i, 'stop', False) for i in range(4)] +
+                                         [(i, 'act stop', False) for i in range(4)])
+
+    def test_old_and_out_of_range_current_limits_are_not_verified(self):
+        for raw_limit in (0, 674, 794, 801):
+            with self.subTest(raw_limit=raw_limit):
+                recovery, boards, history, reports = self.make()
+                boards[0].current_limit_raw = raw_limit
+                recovery.run()
+                self.assertIn('not verified', dict(reports)[0])
+                self.assertIn('outside 7.95–8.00 A', dict(reports)[0])
+                self.assertIn('Software latch reset', dict(reports)[3])
+                self.assertTrue(all(command in ('stop', 'act stop')
+                                    for _, command, _ in history))
+
     def test_remaining_controller_warning_is_reported_not_cleared(self):
         recovery, boards, history, reports = self.make({0: 'status'})
         recovery.run()
@@ -129,7 +152,7 @@ class RecoveryTests(unittest.TestCase):
         recovery, boards, history, reports = self.make()
         store = gui.act_live.TelemetryStore()
         recovery.sample = store.sample
-        record = 'ACT_LIVE,1,0,9,1,1,0,0,0,1000,0,240,0,-97,0,0,674,50331648,0,60'
+        record = 'ACT_LIVE,1,0,9,1,1,0,0,0,1000,0,240,0,-97,0,0,799,50331648,0,60'
         chunks = [record[i:i+24] for i in range(0, len(record), 24)]
         base = time.monotonic()
         with patch.object(gui.recovery.time, 'monotonic', return_value=base):

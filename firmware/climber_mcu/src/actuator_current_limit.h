@@ -1,8 +1,8 @@
 #pragma once
 #include <stdint.h>
 namespace actuator_current {
-constexpr uint32_t TARGET_RAW = 675;
-constexpr uint32_t MIN_ACCEPTED_RAW = 670;
+constexpr uint32_t TARGET_RAW = 800;
+constexpr uint32_t MIN_ACCEPTED_RAW = 795;
 class Guard {
 public:
     enum Reason { NONE, CANCELLED, INVALID_CHANNEL, READ_FAILED, NONZERO_PWM,
@@ -23,7 +23,7 @@ public:
             case NONZERO_PWM:return "zero PWM not confirmed";
             case INVALID_LIMIT:return "initial limit invalid";
             case WRITE_FAILED:return "limit write not acknowledged";
-            case VERIFY_FAILED:return "limit readback outside 6.70-6.75 A";
+            case VERIFY_FAILED:return "limit readback outside 7.95-8.00 A";
             case LIMIT_CHANGED:return "limit changed during command";
             case RETURN_LIMIT_CHANGED:return "regen/min raw limit changed";
             default:return "none";

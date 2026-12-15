@@ -2,6 +2,10 @@
 
 Standalone ESP32 USB bring-up firmware, ODrive/RoboClaw tuning and persistence tools, and non-ROS USB supervisor GUI for the `palm-tree-climber` robot.
 
+## Manual actuator current ceiling — 2026-12-11
+
+The `2026-11-19-v19-unified-manual60-current8a` build raises the actuator current ceiling to **8.00 A**, accepting controller readback from 7.95–8.00 A to accommodate quantization. It preserves stop-on-current-warning, manual release-to-stop, the existing movement timeout, and the 60/127 default and maximum drive. The current-setting, readback, recovery, and save paths use the same ceiling. No automatic gripping or holding mode is added.
+
 ## Manual actuator default — 2026-12-11
 
 The `2026-11-19-v19-unified-manual60` build defaults manual actuator power to **60/127 (47.2%)** on all four units. The GUI starts at the same value. `act power` reports the compiled reboot default; temporary `act power N` changes still reset at reboot. Homing power stays at 40, and the existing fresh-telemetry, 6.75 A current-limit, and nominal 12 V average-voltage checks still apply before manual motion. Startup continues to command Stop.

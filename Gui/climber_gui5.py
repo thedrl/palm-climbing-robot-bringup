@@ -705,9 +705,9 @@ class ClimberGUI:
         power_var = tk.StringVar(value="60")
         ttk.Spinbox(effort, from_=1, to=60, increment=4, textvariable=power_var, width=5).pack(side="left", padx=4)
         ttk.Button(effort, text="Apply while stopped", command=lambda u=i, v=power_var: self._set_actuator_power(u, v.get())).pack(side="left")
-        ttk.Label(act, text="Default and maximum: 60 = 47.2%. Apply changes manual power until reboot; current depends on load.\nTarget ceiling: 6.75 A; verify Controller limit A. Above 40 requires fresh readings and a verified limit.", wraplength=500).grid(row=6, column=0, sticky="w", padx=4, pady=3)
+        ttk.Label(act, text="Default and maximum: 60 = 47.2%. Apply changes manual power until reboot; current depends on load.\nTarget ceiling: 8.00 A; verify Controller limit A. Above 40 requires fresh readings and a verified limit.", wraplength=500).grid(row=6, column=0, sticky="w", padx=4, pady=3)
         ttk.Button(act, text="Read controller settings", command=lambda u=i: self._run(f"u{u} act config")).grid(row=7, column=0, sticky="ew", padx=3, pady=3)
-        ttk.Button(act, text="Apply 6.75 A ceiling while stopped", command=lambda u=i: self._run(f"u{u} act current")).grid(row=8, column=0, sticky="ew", padx=3, pady=3)
+        ttk.Button(act, text="Apply 8.00 A ceiling while stopped", command=lambda u=i: self._run(f"u{u} act current")).grid(row=8, column=0, sticky="ew", padx=3, pady=3)
         ttk.Button(act, text="Read current / regen limits", command=lambda u=i: self._run(f"u{u} act limits")).grid(row=9, column=0, sticky="ew", padx=3, pady=3)
         ttk.Button(act, text="Read battery voltage limits", command=lambda u=i: self._run(f"u{u} act voltage")).grid(row=10, column=0, sticky="ew", padx=3, pady=3)
 
