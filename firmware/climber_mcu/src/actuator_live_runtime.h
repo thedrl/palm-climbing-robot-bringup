@@ -4,6 +4,10 @@
 struct ActuatorLiveIO {
     uint32_t now()const{return millis();}
     bool inputPending()const{return Serial.available()>0 || !Serial;}
+    uint8_t limitBits()const{
+        return uint8_t((digitalRead(PIN_ACT_LIMIT_OUT)==LOW?1:0) |
+                       (digitalRead(PIN_ACT_LIMIT_IN)==LOW?2:0));
+    }
     bool writeIfRoom(const char*p,int n)const{return live_telemetry_io.writeIfRoom(p,n);}
     static uint16_t crcByte(uint16_t crc,uint8_t b){
         crc^=uint16_t(b)<<8;
@@ -12,14 +16,14 @@ struct ActuatorLiveIO {
     }
     bool readFailed(uint8_t cmd,uint8_t received,uint8_t expected,const char*reason)const{
         // Failure reporting must not delay Stop when the USB reader stalls.
-        // Drop this detail if the FIFO is full; the telemetry fault stays latched.
+        // Drop this detail if the FIFO is full; the caller retains validity/fault state.
         char line[64];
         const int n=snprintf(line,sizeof(line),"RoboClaw cmd=%u: %s, bytes=%u/%u\n",cmd,reason,received,expected);
         if(n>0 && n<int(sizeof(line)))live_telemetry_io.writeIfRoom(line,n);
         return false;
     }
     bool readOnce(uint8_t cmd,uint8_t count,uint8_t*out)const{
-        if(!((cmd==49||cmd==48||cmd==90)&&count==4) && !(cmd==24&&count==2) && !((cmd==135||cmd==136)&&count==8) && !(cmd==59&&count==5) && !(cmd==99&&count==2))return false;
+        if(!((cmd==49||cmd==48||cmd==90)&&count==4) && !(cmd==24&&count==2) && !((cmd==135||cmd==136)&&count==8) && !(cmd==59&&count==5) && !(cmd==99&&count==2) && !((cmd==16||cmd==17)&&count==5))return false;
         if(RoboSerial.availableForWrite()<2)return readFailed(cmd,0,count+2,"TX full");
         // Discard stale bytes before a new read; no second reader owns this UART.
         for(int i=0;i<64 && RoboSerial.available();++i)RoboSerial.read();

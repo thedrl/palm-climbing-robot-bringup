@@ -24,6 +24,12 @@
     "stderr": ""
   },
   {
+    "test": "test_actuator_live",
+    "returncode": 0,
+    "output": "actuator telemetry v2: 992 checks passed\n",
+    "stderr": ""
+  },
+  {
     "test": "open_loop_stop_all_units",
     "returncode": 0,
     "output": "open-loop stop unit 0: 13 scenarios passed\nopen-loop stop unit 1: 13 scenarios passed\nopen-loop stop unit 2: 13 scenarios passed\nopen-loop stop unit 3: 13 scenarios passed\n",

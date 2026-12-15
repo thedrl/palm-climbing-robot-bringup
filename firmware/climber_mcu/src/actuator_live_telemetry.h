@@ -19,8 +19,9 @@ public:
     static constexpr int MAX_MANUAL_POWER=60;
     int command_power=0,manual_power=DEFAULT_MANUAL_POWER;
     uint32_t last_command=0,sequence=0;
-    Value current,pwm,voltage,limit,error;
-    void invalidate(){current={};pwm={};voltage={};limit={};error={};usb_.clear();}
+    Value current,pwm,voltage,limit,error,encoder;
+    uint8_t encoder_status=255; // Unknown until a CRC-valid encoder response.
+    void invalidate(){current={};pwm={};voltage={};limit={};error={};encoder={};encoder_status=255;usb_.clear();}
     void commandResult(int power,bool ok,uint32_t now){
         known_idle=false;
         if(ok){command_power=power;last_command=now;}
@@ -74,15 +75,36 @@ public:
                 else if(cmd==24)voltage.set(received,uint16_t(data[0])<<8|data[1]);
                 else if(cmd==90)error.set(received,int32_t(big32(data)));
                 else limit.set(received,int32_t(big32(data)));
+                // Pair one selected-channel encoder read with the current slot.
+                // Keep the original four-slot cadence for all safety telemetry.
+                // Encoder information is display-only: failure never latches a
+                // motor fault or removes the successful current observation.
+                if(slot==0 && !io.inputPending()){
+                    uint8_t enc[5]={};
+                    if(io.readOnce(channel==1?16:17,5,enc)){
+                        encoder_status=enc[4];
+                        // Bit 1 is direction. Underflow/overflow or reserved
+                        // status bits invalidate this position/speed sample.
+                        if((encoder_status & uint8_t(~0x02U))==0)
+                            encoder.set(io.now(),signed32(enc));
+                        else encoder.seen=false;
+                    }else{
+                        encoder.seen=false;encoder_status=255;
+                    }
+                }
             }
         }
         now=io.now();
         if(uint32_t(now-last_emit_)>=200){
             last_emit_=now;
-            char line[256];
-            int n=snprintf(line,sizeof(line),"ACT_LIVE,1,%d,%lu,%u,%d,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%lu,%lu,%d,%d",
+            // 25 fields; <=192 bytes at valid wire-domain extrema. The shared
+            // snapshot remains 256 bytes with at most 11 fragments of 24 bytes.
+            static_assert(odrive_live::UsbSnapshot::RECORD_BYTES>192,"ACT_LIVE v2 record capacity");
+            char line[odrive_live::UsbSnapshot::RECORD_BYTES];
+            int n=snprintf(line,sizeof(line),"ACT_LIVE,2,%d,%lu,%u,%d,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%lu,%lu,%d,%d,%lu,%ld,%ld,%u,%u",
                 unit,(unsigned long)++sequence,channel,int(state(now)),voltage.age(now),current.age(now),pwm.age(now),limit.age(now),error.age(now),
-                (long)voltage.a,(long)current.a,(long)current.b,(long)pwm.a,(long)pwm.b,(unsigned long)uint32_t(limit.a),(unsigned long)uint32_t(error.a),command_power,manual_power);
+                (long)voltage.a,(long)current.a,(long)current.b,(long)pwm.a,(long)pwm.b,(unsigned long)uint32_t(limit.a),(unsigned long)uint32_t(error.a),command_power,manual_power,
+                (unsigned long)now,encoder.age(now),(long)encoder.a,unsigned(encoder_status),unsigned(io.limitBits()));
             if(n>0 && n<int(sizeof(line)))usb_.offer(now,unit,sequence,line,n);
         }
         usb_.pump(now,io);
@@ -90,6 +112,10 @@ public:
 private:
     static int16_t signed16(const uint8_t*p){return int16_t(uint16_t(p[0])<<8|p[1]);}
     static uint32_t big32(const uint8_t*p){return uint32_t(p[0])<<24|uint32_t(p[1])<<16|uint32_t(p[2])<<8|p[3];}
+    static int32_t signed32(const uint8_t*p){
+        const uint32_t raw=big32(p);
+        return raw<=0x7fffffffU?int32_t(raw):int32_t(int64_t(raw)-0x100000000LL);
+    }
     uint32_t last_poll_=0,last_emit_=0;
     uint8_t next_=0;
     odrive_live::UsbSnapshot usb_{"ACT_PART"};

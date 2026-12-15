@@ -22,3 +22,6 @@ verification/build/*.log
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# Advisory lock shared by firmware deployment commands
+.firmware-pipeline.lock

@@ -2,6 +2,40 @@
 
 Standalone ESP32 USB bring-up firmware, ODrive/RoboClaw tuning and persistence tools, and non-ROS USB supervisor GUI for the `palm-tree-climber` robot.
 
+## Reusable firmware build and flash
+
+Use [`firmware_pipeline.py`](firmware_pipeline.py) from the repository root. It reuses the installed PlatformIO toolchain and incremental build cache. Build once per release, then flash its saved images; flashing never recompiles. The older `build_all.py` remains available for its historical export layout and opt-in bench builds.
+
+```bash
+# Build the four normal units and save images, hashes, source hashes and build log.
+# Pick a new directory for each release; existing releases are never overwritten.
+python3 firmware_pipeline.py build --out evidence/my-release
+
+# Validate all images and print the flash plan. No hardware access.
+python3 firmware_pipeline.py flash evidence/my-release/manifest.json
+
+# With the robot independently supported and stationary, motor power OFF,
+# USB connected, and other serial connections closed:
+python3 firmware_pipeline.py flash evidence/my-release/manifest.json \
+  --out evidence/my-release/flash-01 --run --physical-stationary --motor-power-off
+```
+
+Both commands accept `--units 0 1 2 3` (all built units by default); build also accepts `--jobs 2`. `PLATFORMIO_BIN`, `PLATFORMIO_CORE_DIR` and `DFU_UTIL_BIN` can override tool locations. This tool does not launch the GUI, reinstall a toolchain for each release, send motion commands, or enable bench firmware. PlatformIO can fetch missing dependencies on a first build.
+
+The build captures the exact firmware revision, manual default, telemetry version and compiled current-limit range from source. A failed build creates no deployable manifest, even if an older cached binary exists. Flashing checks each image hash and unit-to-USB binding from `FIRMWARE_MAP.json`, uses the specific USB serial for DFU, then checks the rebooted revision, unit/node, bench-off setting, default power and fresh telemetry. It updates installed-image metadata only after that unit passes. Powered sensor checks and full-flash readback are not performed.
+
+Each flash attempt needs a new output directory and records per-unit serial/DFU logs plus `attempt.json`. Flash runs are locked against overlap. The sequence stops at the first failure and never retries an upload automatically; inspect the attempt before deliberately starting a new one. A partial run records the units already verified. The physical-condition flags record the operator's confirmation; they do not measure whether power is off.
+
+Offline regression tests (fake serial and DFU only):
+
+```bash
+python3 -m unittest -v test_firmware_pipeline
+```
+
+## Actuator Monitor — 2026-12-14
+
+The GUI now includes an **Actuator Monitor** tab for all four arms: current, encoder counts, source-timed speed, displacement since a display mark, and 60-second plots. It logs structured observations automatically while manual controls remain in charge. Optional contact hints are disabled until configured and never start Hold or change motor output. Encoder streaming requires the new firmware revision ending in `v20-actuator-monitor`; old firmware still supplies amperage only. See [usage, logging and limitations](Gui/ACTUATOR_MONITOR_README.md) and [build/deployment status](evidence/actuator-monitor-20261214/manifest.json).
+
 ## Manual actuator current ceiling — 2026-12-11
 
 The `2026-11-19-v19-unified-manual60-current8a` build raises the actuator current ceiling to **8.00 A**, accepting controller readback from 7.95–8.00 A to accommodate quantization. It preserves stop-on-current-warning, manual release-to-stop, the existing movement timeout, and the 60/127 default and maximum drive. The current-setting, readback, recovery, and save paths use the same ceiling. No automatic gripping or holding mode is added.

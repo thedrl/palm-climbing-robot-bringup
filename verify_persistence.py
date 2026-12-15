@@ -63,6 +63,7 @@ for name in (
     "test_wheel_tuning",
     "test_actuator_persistence",
     "test_actuator_persistence_runtime",
+    "test_actuator_live",
 ):
     binary = directory / name
     command = [
