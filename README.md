@@ -77,6 +77,22 @@ Firmware revision `2026-11-19-v19-unified` consolidates the four diverged `units
 - **Offline host tests passing:** `verify_persistence.py` passed all ASan/UBSan C++ persistence & tuning tests (`76` wheel persistence, `101` wheel tuning, `42` actuator persistence, `21` runtime adapter), 4-unit open-loop stop (`13` scenarios × 4 units), `unit_config.h` matrix (`8` combos), and `roboclaw_v448` synthetic-UART (`4` checks). `Gui/test_controller_inputs.py` passed `29/29`, alongside standalone `odrive_live` fault checks and `WHEEL_TUNING_PARAMS` parity checks.
 - **Jetson deployment, 2026-12-09:** All four ESP32s received fresh builds from canonical V19 source and report the correct unit, node 0, revision, and bench-off setting. All 164 GUI tests and the firmware host checks pass. Actuators were stationary; wheels 1 and 3 confirmed IDLE. Wheels 0 and 2 still have no CAN response. See [deployment evidence](evidence/v19-deployment-20261209/REPORT.txt) and the current `FIRMWARE_MAP.json` for live settings and the bounded Arm 1 ramp check.
 
+### Flashing All Four Units
+
+`arduino_nano_esp32` uploads via `dfu-util` (`upload.protocol = "dfu"`), so PlatformIO's `--upload-port` / `upload_port` flag is ignored. Instead, each `[env:bringup_unitN]` in `firmware/climber_mcu/platformio.ini` pins its target board by USB serial with `upload_flags = -S <serial>`.
+
+- **CLI (builds `bringup_unit0..3` sequentially, then uploads concurrently):**
+  ```bash
+  python3 flash_all.py             # interactive confirmation + preflight + build + parallel DFU upload
+  python3 flash_all.py --dry-run   # preflight and print commands without building or flashing
+  python3 flash_all.py --units 0 2 3
+  ```
+- **PlatformIO IDE / one-button target:** In the PlatformIO sidebar, click any **`bringup_unitN` > Custom > Upload All Units**, or run:
+  ```bash
+  pio run -e bringup_unit0 -t upload_all
+  ```
+- **Finding board USB serials:** Run `dfu-util -l` (or `ls /dev/serial/by-id` when the boards are running firmware).
+
 ---
 
 ## V18 — GUI Actuator Recovery (historical)
