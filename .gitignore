@@ -4,6 +4,7 @@
 # Python bytecode
 __pycache__/
 *.py[cod]
+.venv/
 
 # Compiled C++ host test binaries (rebuilt by verify_persistence.py)
 persistence/test_actuator_persistence
