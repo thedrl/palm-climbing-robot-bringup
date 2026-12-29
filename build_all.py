@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -76,8 +77,80 @@ def build_env(
     return record
 
 
+
+def upload_images(root: Path, project_dir: Path, results: list[dict]) -> int:
+    """Offer exact-serial DFU upload for successfully built normal unit images."""
+    successful = [item for item in results if item["returncode"] == 0 and item["env"].startswith("bringup_unit") and "_bench" not in item["env"]]
+    if not successful:
+        print("No successful normal-unit images to upload.")
+        return 1
+    answer = input("Upload firmware now? [y/N] ").strip().lower()
+    if answer not in ("y", "yes"):
+        print("Upload skipped.")
+        return 0
+    mapping = json.loads((root / "FIRMWARE_MAP.json").read_text())
+    serials = {int(row["arm"]): row["usb_serial"] for row in mapping}
+    dfu = Path.home() / ".platformio" / "packages" / "tool-dfuutil-arduino" / "dfu-util"
+    if not dfu.is_file():
+        found = shutil.which("dfu-util")
+        if found:
+            dfu = Path(found)
+    if not dfu.is_file():
+        print("dfu-util not found; install PlatformIO's Arduino DFU package or add dfu-util to PATH.")
+        return 1
+    print("Robot must be supported and stationary; motor power must be off, with USB connected.")
+    if input("Confirm these conditions? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Upload cancelled.")
+        return 1
+    print("Select upload target:")
+    for item in successful:
+        print(f"  {item['unit']}: unit {item['unit']} (USB {serials[item['unit']]})")
+    choice = input("Unit number, 'all', or Enter to cancel: ").strip().lower()
+    selected = successful if choice == "all" else [item for item in successful if str(item["unit"]) == choice]
+    if not selected:
+        print("Upload cancelled: choose a listed unit or 'all'.")
+        return 1
+    failures = []
+    for item in selected:
+        unit = item["unit"]
+        serial_number = serials.get(unit)
+        if not serial_number:
+            print(f"Unit {unit}: no USB serial is recorded; skipping.")
+            failures.append(unit)
+            continue
+        try:
+            probe = subprocess.run([str(dfu), "-d", "2341:0070", "-S", serial_number, "-l"], capture_output=True, text=True)
+        except OSError as error:
+            print(f"Unit {unit}: DFU probe failed ({error}); skipping.")
+            failures.append(unit)
+            continue
+        listing = probe.stdout + probe.stderr
+        if probe.returncode or listing.count(f'serial="{serial_number}"') != 1:
+            print(f"Unit {unit}: exact DFU device not found uniquely; skipping.")
+            failures.append(unit)
+            continue
+        image = project_dir / ".pio" / "build" / item["env"] / "firmware.bin"
+        print(f"Uploading unit {unit} ({serial_number})...")
+        try:
+            result = subprocess.run([str(dfu), "-d", "2341:0070", "-S", serial_number, "-Q", "-D", str(image)])
+        except OSError as error:
+            print(f"Unit {unit}: upload could not start ({error}); continuing to next board.")
+            failures.append(unit)
+            continue
+        if result.returncode:
+            print(f"Unit {unit}: upload failed (exit {result.returncode}); continuing to next board without retry.")
+            failures.append(unit)
+            continue
+        print(f"Unit {unit}: upload complete.")
+    if failures:
+        print("Upload incomplete for unit(s): " + ", ".join(map(str, failures)))
+        return 1
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build unified Climber MCU firmware environments.")
+    parser.add_argument("--upload", action="store_true", help="Prompt to upload successful normal-unit images via serial-targeted DFU.")
     parser.add_argument(
         "--bench",
         action="store_true",
@@ -94,8 +167,6 @@ def main() -> int:
     env_vars = dict(os.environ)
     env_vars.setdefault("PLATFORMIO_SETTING_ENABLE_TELEMETRY", "No")
     env_vars.setdefault("PLATFORMIO_SETTING_CHECK_PLATFORMIO_INTERVAL", "30")
-    if "PLATFORMIO_CORE_DIR" not in env_vars and inferred_core is not None:
-        env_vars["PLATFORMIO_CORE_DIR"] = str(inferred_core)
 
     targets: list[tuple[int, str, Path, Path]] = [
         (
@@ -123,7 +194,10 @@ def main() -> int:
         for unit, env_name, log_path, image_dest in targets
     ]
     (out / "results.json").write_text(json.dumps(results, indent=2) + "\n")
-    return int(any(item["returncode"] for item in results))
+    failed = any(item["returncode"] for item in results)
+    if args.upload and not failed:
+        return upload_images(root, project_dir, results)
+    return int(failed)
 
 
 if __name__ == "__main__":

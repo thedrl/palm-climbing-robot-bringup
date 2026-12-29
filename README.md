@@ -2,35 +2,20 @@
 
 Standalone ESP32 USB bring-up firmware, ODrive/RoboClaw tuning and persistence tools, and non-ROS USB supervisor GUI for the `palm-tree-climber` robot.
 
-## Reusable firmware build and flash
+## Build and flash firmware
 
-Use [`firmware_pipeline.py`](firmware_pipeline.py) from the repository root. It reuses the installed PlatformIO toolchain and incremental build cache. Build once per release, then flash its saved images; flashing never recompiles. The older `build_all.py` remains available for its historical export layout and opt-in bench builds.
-
-```bash
-# Build the four normal units and save images, hashes, source hashes and build log.
-# Pick a new directory for each release; existing releases are never overwritten.
-python3 firmware_pipeline.py build --out evidence/my-release
-
-# Validate all images and print the flash plan. No hardware access.
-python3 firmware_pipeline.py flash evidence/my-release/manifest.json
-
-# With the robot independently supported and stationary, motor power OFF,
-# USB connected, and other serial connections closed:
-python3 firmware_pipeline.py flash evidence/my-release/manifest.json \
-  --out evidence/my-release/flash-01 --run --physical-stationary --motor-power-off
-```
-
-Both commands accept `--units 0 1 2 3` (all built units by default); build also accepts `--jobs 2`. `PLATFORMIO_BIN`, `PLATFORMIO_CORE_DIR` and `DFU_UTIL_BIN` can override tool locations. This tool does not launch the GUI, reinstall a toolchain for each release, send motion commands, or enable bench firmware. PlatformIO can fetch missing dependencies on a first build.
-
-The build captures the exact firmware revision, manual default, telemetry version and compiled current-limit range from source. A failed build creates no deployable manifest, even if an older cached binary exists. Flashing checks each image hash and unit-to-USB binding from `FIRMWARE_MAP.json`, uses the specific USB serial for DFU, then checks the rebooted revision, unit/node, bench-off setting, default power and fresh telemetry. It updates installed-image metadata only after that unit passes. Powered sensor checks and full-flash readback are not performed.
-
-Each flash attempt needs a new output directory and records per-unit serial/DFU logs plus `attempt.json`. Flash runs are locked against overlap. The sequence stops at the first failure and never retries an upload automatically; inspect the attempt before deliberately starting a new one. A partial run records the units already verified. The physical-condition flags record the operator's confirmation; they do not measure whether power is off.
-
-Offline regression tests (fake serial and DFU only):
+Build the four normal ESP32 images with the existing PlatformIO build script:
 
 ```bash
-python3 -m unittest -v test_firmware_pipeline
+python3 build_all.py            # build only
+python3 build_all.py --upload   # build, then prompt for a unit or all four
 ```
+
+With `--upload`, the script asks you to confirm the robot is supported and stationary with motor power off, then lists the successfully built units. It probes and uploads by each unit’s USB serial from `FIRMWARE_MAP.json`, so USB enumeration order cannot select a different board. Bench builds are never offered for upload.
+
+PlatformIO reuses its build cache, so unchanged source files do not need to be compiled again. The images are exported under `units/arm{0..3}/firmware_images/`; per-unit build logs and results are written under `verification/build/`. Opt-in bench images can be added with `--bench`.
+
+To flash a unit directly, select its USB serial explicitly with `dfu-util` and use that unit's `.pio/build/bringup_unitN/firmware.bin`. Confirm the robot is supported and stationary with motor power off before flashing. Do not use a generic upload command that could select the wrong board.
 
 ## Actuator Monitor — 2026-12-14
 
