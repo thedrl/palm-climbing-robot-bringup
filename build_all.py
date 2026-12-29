@@ -111,6 +111,7 @@ def upload_images(root: Path, project_dir: Path, results: list[dict]) -> int:
         print("Upload cancelled: choose a listed unit or 'all'.")
         return 1
     failures = []
+    uploaded = []
     for item in selected:
         unit = item["unit"]
         serial_number = serials.get(unit)
@@ -142,6 +143,8 @@ def upload_images(root: Path, project_dir: Path, results: list[dict]) -> int:
             failures.append(unit)
             continue
         print(f"Unit {unit}: upload complete.")
+        uploaded.append(unit)
+    print("Upload summary — succeeded: " + (", ".join(map(str, uploaded)) if uploaded else "none"))
     if failures:
         print("Upload incomplete for unit(s): " + ", ".join(map(str, failures)))
         return 1
@@ -194,10 +197,14 @@ def main() -> int:
         for unit, env_name, log_path, image_dest in targets
     ]
     (out / "results.json").write_text(json.dumps(results, indent=2) + "\n")
-    failed = any(item["returncode"] for item in results)
-    if args.upload and not failed:
+    built = [item["unit"] for item in results if item["returncode"] == 0]
+    build_failed = [item["unit"] for item in results if item["returncode"] != 0]
+    print("Build summary — succeeded: " + (", ".join(map(str, built)) if built else "none"))
+    if build_failed:
+        print("Build summary — failed: " + ", ".join(map(str, build_failed)))
+    if args.upload and not build_failed:
         return upload_images(root, project_dir, results)
-    return int(failed)
+    return int(bool(build_failed))
 
 
 if __name__ == "__main__":
