@@ -10,9 +10,9 @@ import unittest
 from unittest.mock import Mock, patch
 
 from session_log import SessionLog, MAX_RECORD_BYTES
-import test_climber_gui5
+import test_climber_gui
 
-gui=test_climber_gui5.gui
+gui=test_climber_gui.gui
 
 def records(directory):
     rows=[]

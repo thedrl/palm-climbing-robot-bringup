@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 GUI_DIR = Path(__file__).resolve().parent
 if str(GUI_DIR) not in sys.path:
     sys.path.insert(0, str(GUI_DIR))
-spec = importlib.util.spec_from_file_location("paired_controller_gui", GUI_DIR / "climber_gui5.py")
+spec = importlib.util.spec_from_file_location("paired_controller_gui", GUI_DIR / "climber_gui.py")
 gui = importlib.util.module_from_spec(spec)
 with patch("serial.Serial", side_effect=AssertionError("Hardware access forbidden in tests")):
     spec.loader.exec_module(gui)

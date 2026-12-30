@@ -17,7 +17,7 @@ def main():
     def forbidden(*args, **kwargs):
         raise AssertionError("Robot/serial access is forbidden in this test")
 
-    stub = types.ModuleType("climber_all_working_stub")
+    stub = types.ModuleType("climber_serial_supervisor_stub")
     stub.BAUD_DEFAULT = 115200
     stub.open_units = forbidden
     stub.handle_supervisor_command = forbidden

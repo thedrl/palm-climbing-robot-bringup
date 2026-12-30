@@ -15,9 +15,9 @@ import unittest
 from unittest.mock import Mock, patch
 
 
-GUI_PATH = Path(__file__).with_name("climber_gui5.py")
-SUPERVISOR_PATH = Path(__file__).with_name("All Working.py")
-spec = importlib.util.spec_from_file_location("all_working_gui_test", GUI_PATH)
+GUI_PATH = Path(__file__).with_name("climber_gui.py")
+SUPERVISOR_PATH = Path(__file__).with_name("climber_serial_supervisor.py")
+spec = importlib.util.spec_from_file_location("serial_supervisor_gui_test", GUI_PATH)
 gui = importlib.util.module_from_spec(spec)
 with patch("serial.Serial", side_effect=AssertionError("Hardware access forbidden")):
     spec.loader.exec_module(gui)
@@ -143,7 +143,7 @@ serial.Serial = forbidden
 spec = importlib.util.spec_from_file_location('gui_import_check', sys.argv[1])
 gui = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gui)
-assert pathlib.Path(gui.sup.__file__).resolve() == pathlib.Path(sys.argv[1]).with_name('All Working.py').resolve()
+assert pathlib.Path(gui.sup.__file__).resolve() == pathlib.Path(sys.argv[1]).with_name('climber_serial_supervisor.py').resolve()
 assert gui.sup.BAUD_DEFAULT == 115200
 unit = gui.sup.Unit(1, 'fake-port', None, None, None)
 assert unit.label == 'u1'
@@ -160,19 +160,18 @@ print('IMPORT_OK')
 
     def test_load_works_from_another_directory_and_ignores_its_scripts(self):
         with tempfile.TemporaryDirectory() as directory:
-            for name in ("All Working.py", "climber_serial_supervisor.py"):
-                Path(directory, name).write_text("raise AssertionError('Wrong supervisor loaded')\n")
+            Path(directory, "climber_serial_supervisor.py").write_text("raise AssertionError('Wrong supervisor loaded')\n")
             result = self.run_import(GUI_PATH, directory)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("IMPORT_OK", result.stdout)
 
     def test_missing_new_script_fails_clearly_without_old_fallback(self):
         with tempfile.TemporaryDirectory() as directory:
-            copied_gui = Path(directory, "climber_gui5.py")
+            copied_gui = Path(directory, "climber_gui.py")
             shutil.copy2(GUI_PATH, copied_gui)
             result = self.run_import(copied_gui, directory)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("All Working.py", result.stderr)
+        self.assertIn("climber_serial_supervisor.py", result.stderr)
         self.assertIn("Could not load", result.stderr)
 
     def test_terminal_help_runs_without_connecting(self):
@@ -205,7 +204,7 @@ class AutoDetectMotorControllerTests(unittest.TestCase):
 class TerminalRecoveryTests(unittest.TestCase):
     def run_terminal(self, units, commands, open_error=None):
         output = io.StringIO()
-        with patch.object(sys, "argv", ["All Working.py", "--ports", "fake"]), \
+        with patch.object(sys, "argv", ["climber_serial_supervisor.py", "--ports", "fake"]), \
              patch.object(sup, "open_units", return_value=units, side_effect=open_error), \
              patch.object(sup.threading, "Thread") as thread, \
              patch("builtins.input", side_effect=commands) as prompt, \

@@ -9,7 +9,7 @@ import types
 import unittest
 from unittest.mock import Mock, patch
 
-spec = importlib.util.spec_from_file_location('recovery_test_gui', Path(__file__).with_name('climber_gui5.py'))
+spec = importlib.util.spec_from_file_location('recovery_test_gui', Path(__file__).with_name('climber_gui.py'))
 gui = importlib.util.module_from_spec(spec)
 with patch('serial.Serial', side_effect=AssertionError('Hardware forbidden')):
     spec.loader.exec_module(gui)

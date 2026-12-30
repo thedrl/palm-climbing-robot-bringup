@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 from collections import deque
 
-import climber_gui5 as gui
+import climber_gui as gui
 
 
 def fragments(unit, sequence, source, encoder, current=100, command=40):

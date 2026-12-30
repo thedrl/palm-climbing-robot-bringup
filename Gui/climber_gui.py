@@ -3,15 +3,15 @@
 Climber Supervisor GUI
 =======================
 
-A graphical front-end for All Working.py.
+A graphical front-end for climber_serial_supervisor.py.
 
-Serial commands use the adjacent All Working.py supervisor. This GUI also
+Serial commands use the adjacent climber_serial_supervisor.py supervisor. This GUI also
 handles controller mapping, paired actuator selection, and release-to-stop.
 
 SETUP:
-  1. Put this file in the same folder as All Working.py.
+  1. Put this file in the same folder as climber_serial_supervisor.py.
   2. pip install pyserial pygame   (pygame is only needed for the controller tab)
-  3. Run:  python3 climber_gui5.py
+  3. Run:  python3 climber_gui.py
 
 CONTROLLER NOTES:
   A PS4 controller's button/axis numbering is NOT consistent across
@@ -38,59 +38,45 @@ import tkinter as tk
 from tkinter import ttk, messagebox, scrolledtext
 
 # ---------------------------------------------------------------------------
-# Load the adjacent script by path, including its space-containing filename.
+# Load adjacent GUI modules from this file's directory (never cwd).
 # ---------------------------------------------------------------------------
-SUPERVISOR_FILENAME = "All Working.py"
-SUPERVISOR_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), SUPERVISOR_FILENAME)
+_GUI_DIR = os.path.dirname(os.path.abspath(__file__))
+SUPERVISOR_FILENAME = "climber_serial_supervisor.py"
+SUPERVISOR_PATH = os.path.join(_GUI_DIR, SUPERVISOR_FILENAME)
+
+
+def _load_sibling(module_name: str, filename: str, *, register: bool = True):
+    path = os.path.join(_GUI_DIR, filename)
+    spec = importlib.util.spec_from_file_location(module_name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    if register:
+        # dataclass processing needs the module registered before execution.
+        sys.modules[module_name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        if register:
+            sys.modules.pop(module_name, None)
+        raise
+    return module
+
 
 try:
-    _supervisor_spec = importlib.util.spec_from_file_location("climber_all_working", SUPERVISOR_PATH)
-    if _supervisor_spec is None or _supervisor_spec.loader is None:
-        raise ImportError(f"Cannot load {SUPERVISOR_PATH}")
-    sup = importlib.util.module_from_spec(_supervisor_spec)
-    # dataclass processing needs the module registered before execution.
-    sys.modules[_supervisor_spec.name] = sup
-    _supervisor_spec.loader.exec_module(sup)
+    sup = _load_sibling("climber_serial_supervisor_adj", SUPERVISOR_FILENAME)
 except (ImportError, OSError) as exc:
-    sys.modules.pop("climber_all_working", None)
     print(f"Could not load {SUPERVISOR_PATH}: {exc}", file=sys.stderr)
     print("Make sure it is in the same folder as this GUI file.", file=sys.stderr)
     raise
 
-_live_spec = importlib.util.spec_from_file_location(
-    "climber_odrive_live", os.path.join(os.path.dirname(os.path.abspath(__file__)), "odrive_live.py")
-)
-live = importlib.util.module_from_spec(_live_spec)
-sys.modules[_live_spec.name] = live
-_live_spec.loader.exec_module(live)
-_act_spec = importlib.util.spec_from_file_location(
-    "climber_actuator_live", os.path.join(os.path.dirname(os.path.abspath(__file__)), "actuator_live.py"))
-act_live = importlib.util.module_from_spec(_act_spec)
-sys.modules[_act_spec.name] = act_live
-_act_spec.loader.exec_module(act_live)
-_monitor_spec = importlib.util.spec_from_file_location(
-    "climber_actuator_monitor", os.path.join(os.path.dirname(os.path.abspath(__file__)), "actuator_monitor.py"))
-act_monitor = importlib.util.module_from_spec(_monitor_spec)
-sys.modules[_monitor_spec.name] = act_monitor
-_monitor_spec.loader.exec_module(act_monitor)
-_monitor_view_spec = importlib.util.spec_from_file_location(
-    "climber_actuator_monitor_view", os.path.join(os.path.dirname(os.path.abspath(__file__)), "actuator_monitor_view.py"))
-monitor_view = importlib.util.module_from_spec(_monitor_view_spec)
-_monitor_view_spec.loader.exec_module(monitor_view)
-_recovery_spec = importlib.util.spec_from_file_location(
-    "climber_actuator_recovery", os.path.join(os.path.dirname(os.path.abspath(__file__)), "actuator_recovery.py"))
-recovery = importlib.util.module_from_spec(_recovery_spec)
-_recovery_spec.loader.exec_module(recovery)
-_log_spec = importlib.util.spec_from_file_location(
-    "climber_session_log", os.path.join(os.path.dirname(os.path.abspath(__file__)), "session_log.py"))
-session_log = importlib.util.module_from_spec(_log_spec)
-sys.modules[_log_spec.name] = session_log
-_log_spec.loader.exec_module(session_log)
-_controls_spec = importlib.util.spec_from_file_location(
-    "climber_controller_inputs", os.path.join(os.path.dirname(os.path.abspath(__file__)), "controller_inputs.py"))
-controls = importlib.util.module_from_spec(_controls_spec)
-sys.modules[_controls_spec.name] = controls
-_controls_spec.loader.exec_module(controls)
+live = _load_sibling("climber_odrive_live", "odrive_live.py")
+act_live = _load_sibling("climber_actuator_live", "actuator_live.py")
+act_monitor = _load_sibling("climber_actuator_monitor", "actuator_monitor.py")
+monitor_view = _load_sibling("climber_actuator_monitor_view", "actuator_monitor_view.py", register=False)
+recovery = _load_sibling("climber_actuator_recovery", "actuator_recovery.py", register=False)
+session_log = _load_sibling("climber_session_log", "session_log.py")
+controls = _load_sibling("climber_controller_inputs", "controller_inputs.py")
 
 
 

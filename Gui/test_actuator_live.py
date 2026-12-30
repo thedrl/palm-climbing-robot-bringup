@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock,patch
 from types import SimpleNamespace
 import actuator_live as live
-import climber_gui5 as gui
+import climber_gui as gui
 
 def record(unit=0,seq=77,channel=1,state=2,ages=(0,0,0,1000,0),values=(216,510,25,10321,0,698,0x03000000,40,40)):
     return ','.join(map(str,('ACT_LIVE',1,unit,seq,channel,state,*ages,*values)))

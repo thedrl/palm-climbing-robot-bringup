@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 
-spec = importlib.util.spec_from_file_location("gui", Path(__file__).with_name("climber_gui5.py"))
+spec = importlib.util.spec_from_file_location("gui", Path(__file__).with_name("climber_gui.py"))
 gui = importlib.util.module_from_spec(spec)
 with patch("serial.Serial", side_effect=AssertionError("Hardware access forbidden in tests")):
     spec.loader.exec_module(gui)

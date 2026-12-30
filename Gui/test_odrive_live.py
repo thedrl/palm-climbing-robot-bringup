@@ -5,7 +5,7 @@ import threading
 import unittest
 from unittest.mock import Mock, patch
 import odrive_live as live
-import test_all_working as integration
+import test_serial_supervisor as integration
 
 
 def frame(unit=0, seq=1, link=1, state=8, error=0, ages='20,30,40,20', values='44.02,1.23,5.0,4.8,120.0'):

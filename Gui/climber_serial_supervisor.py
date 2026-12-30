@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""All Working - USB Serial supervisor for four climber ESP32 controllers.
+"""USB Serial supervisor for four climber ESP32 controllers.
 
 Each ESP32 runs the bringup firmware and owns one actuator, one local wheel
 ODrive, and its ToF sensor. This script runs on the computer/Jetson and sends
 commands to one unit or broadcasts the same command to all units.
 
-Terminal: python3 "All Working.py" --auto
-The adjacent climber_gui5.py imports this same script. Run only one front-end
+Terminal: python3 climber_serial_supervisor.py --auto
+The adjacent climber_gui.py imports this same script. Run only one front-end
 at a time. Motion routines and pin assignments live in each ESP's firmware.
 """
 
