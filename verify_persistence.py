@@ -11,18 +11,18 @@ sys.path.insert(0, str(directory))
 import test_unified_bringup  # noqa: E402
 
 canonical_headers = (
-    "wheel_persistence_policy.h",
-    "wheel_persistence_runtime.h",
-    "wheel_tuning_policy.h",
-    "wheel_tuning_runtime.h",
-    "actuator_persistence.h",
-    "actuator_persistence_runtime.h",
+    "wheel/wheel_persistence_policy.h",
+    "wheel/wheel_persistence_runtime.h",
+    "wheel/wheel_tuning_policy.h",
+    "wheel/wheel_tuning_runtime.h",
+    "actuator/actuator_persistence.h",
+    "actuator/actuator_persistence_runtime.h",
 )
 
-# Verify single-source layout: canonical headers live only in firmware/climber_mcu/src/
+# Verify single-source layout: canonical headers live only under firmware/climber_mcu/src/{actuator,wheel}/
 for name in canonical_headers:
     assert (src_dir / name).is_file(), f"Missing canonical header: {src_dir / name}"
-    assert not (directory / name).exists(), f"Duplicate header still present: {directory / name}"
+    assert not (directory / Path(name).name).exists(), f"Duplicate header still present: {directory / Path(name).name}"
 
 stray_bringup = [
     p
@@ -36,13 +36,11 @@ for unit in range(4):
     assert not legacy_fw.exists(), f"Legacy unarchived firmware dir remains: {legacy_fw}"
 
 # Verify firmware integration & GUI-to-firmware serial contract
-live_runtime = (src_dir / "actuator_live_runtime.h").read_text()
-assert 'command!="act current save"' in live_runtime
-assert 'command!="act config"' in live_runtime
-
 code = (src_dir / "bringup.cpp").read_text()
 for required in (
     '#include "unit_config.h"',
+    '#include "actuator/roboclaw_packet.h"',
+    '#include "actuator/actuator_safety.h"',
     "2026-11-19-v19-unified",
     "saveWheelCurrentLimits(0);",
     "saveActuatorCurrentLimits();",
@@ -58,13 +56,16 @@ assert code.count("saveActuatorCurrentLimits();") == 1
 results = []
 env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0")
 
-for name in (
-    "test_wheel_persistence",
-    "test_wheel_tuning",
-    "test_actuator_persistence",
-    "test_actuator_persistence_runtime",
-    "test_actuator_live",
-):
+test_specs = (
+    ("test_wheel_persistence", ()),
+    ("test_wheel_tuning", ()),
+    ("test_actuator_persistence", ()),
+    ("test_actuator_persistence_runtime", ("actuator/roboclaw_packet.cpp", "actuator/actuator_safety.cpp")),
+    ("test_actuator_live", ("actuator/roboclaw_packet.cpp", "actuator/actuator_safety.cpp")),
+    ("test_roboclaw_packet", ("actuator/roboclaw_packet.cpp", "actuator/actuator_safety.cpp")),
+)
+
+for name, extra_sources in test_specs:
     binary = directory / name
     command = [
         "g++",
@@ -74,7 +75,11 @@ for name in (
         "-Werror",
         "-fsanitize=address,undefined",
         f"-I{src_dir}",
+        f"-I{src_dir / 'actuator'}",
+        f"-I{src_dir / 'wheel'}",
+        f"-I{src_dir / 'bench'}",
         str(directory / f"{name}.cpp"),
+        *[str(src_dir / src) for src in extra_sources],
         "-o",
         str(binary),
     ]

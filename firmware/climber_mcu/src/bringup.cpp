@@ -8,16 +8,18 @@
 
 #define IS_ESP32_TWAI
 #include "driver/twai.h"
-#include "odrive_can_transport.h"
-#include "can_link_recovery.h"
-#include "wheel_current_limits.h"
-#include "wheel_persistence_policy.h"
-#include "wheel_tuning_policy.h"
-#include "odrive_live_telemetry.h"
-#include "actuator_live_telemetry.h"
-#include "actuator_current_limit.h"
-#include "actuator_voltage_limit.h"
-#include "wheel_fault_status.h"
+#include "wheel/odrive_can_transport.h"
+#include "wheel/can_link_recovery.h"
+#include "wheel/wheel_current_limits.h"
+#include "wheel/wheel_persistence_policy.h"
+#include "wheel/wheel_tuning_policy.h"
+#include "wheel/odrive_live_telemetry.h"
+#include "actuator/actuator_live_telemetry.h"
+#include "actuator/actuator_current_limit.h"
+#include "actuator/actuator_voltage_limit.h"
+#include "actuator/roboclaw_packet.h"
+#include "actuator/actuator_safety.h"
+#include "wheel/wheel_fault_status.h"
 #include "unit_config.h"
 
 // ---------- Hardware configuration ----------
@@ -265,8 +267,8 @@ void onCanMessage(const CanMsg& msg) {
     }
 }
 
-#include "can_link_runtime.h"
-#include "actuator_live_runtime.h"
+#include "wheel/can_link_runtime.h"
+#include "actuator/actuator_live_runtime.h"
 
 void pumpCanOnce() {
     if (can_initialized) {
@@ -645,9 +647,9 @@ bool wheelErrorsClearForStart(int index) {
     return true;
 }
 
-#include "wheel_current_limits_runtime.h"
-#include "wheel_persistence_runtime.h"
-#include "wheel_tuning_runtime.h"
+#include "wheel/wheel_current_limits_runtime.h"
+#include "wheel/wheel_persistence_runtime.h"
+#include "wheel/wheel_tuning_runtime.h"
 
 bool enterOdriveClosedLoop(int index, float required_turns_per_sec = 0.0f) {
     if (!wheelMotionAllowed()) {
@@ -1381,8 +1383,8 @@ uint8_t clampActuatorPower(int power) {
     return (uint8_t)constrain(abs(power), 0, 127);
 }
 
-#include "actuator_current_limit_runtime.h"
-#include "actuator_voltage_limit_runtime.h"
+#include "actuator/actuator_current_limit_runtime.h"
+#include "actuator/actuator_voltage_limit_runtime.h"
 
 bool actuatorDriveChannelOpenLoop(uint8_t channel, int power) {
     uint8_t command = clampActuatorPower(power);
@@ -1512,15 +1514,7 @@ bool probeRoboClawAddress(uint8_t address) {
 }
 
 uint16_t roboclawCrcUpdate(uint16_t crc, uint8_t data) {
-    crc = crc ^ ((uint16_t)data << 8);
-    for (uint8_t i = 0; i < 8; ++i) {
-        if (crc & 0x8000) {
-            crc = (crc << 1) ^ 0x1021;
-        } else {
-            crc <<= 1;
-        }
-    }
-    return crc;
+    return roboclaw::crcByte(crc, data);
 }
 
 bool roboclawWritePacketAck(uint8_t command, const uint8_t* data, uint8_t data_len) {
@@ -2507,9 +2501,9 @@ bool runWheelStartupTest() {
 }
 
 #if ENABLE_BENCH_DIAGNOSTICS
-#include "actuator_bench_runtime.h"
-#include "actuator_touch_runtime.h"
-#include "actuator_checked_center_runtime.h"
+#include "bench/actuator_bench_runtime.h"
+#include "bench/actuator_touch_runtime.h"
+#include "bench/actuator_checked_center_runtime.h"
 #endif
 
 void runStartupSequence() {
@@ -2665,7 +2659,7 @@ float parseRpmToken(String token) {
     return token.toFloat();
 }
 
-#include "actuator_persistence_runtime.h"
+#include "actuator/actuator_persistence_runtime.h"
 
 void handleWheelTuneSet(String args) {
     args.trim();

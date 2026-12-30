@@ -7,8 +7,10 @@ __pycache__/
 .venv/
 
 # Compiled C++ host test binaries (rebuilt by verify_persistence.py)
+persistence/test_actuator_live
 persistence/test_actuator_persistence
 persistence/test_actuator_persistence_runtime
+persistence/test_roboclaw_packet
 persistence/test_wheel_persistence
 persistence/test_wheel_tuning
 

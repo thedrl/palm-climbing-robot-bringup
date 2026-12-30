@@ -42,6 +42,19 @@ struct Uart {
         rx.push_back(crc>>8);rx.push_back(crc);return n;
     }
 } RoboSerial;
+#include "roboclaw_packet.h"
+inline roboclaw::UartPort makeRoboClawPort(bool (*cancelled_fn)(void*) = nullptr) {
+    return roboclaw::UartPort{
+        [](void*) { return RoboSerial.availableForWrite(); },
+        [](void*) { return RoboSerial.available(); },
+        [](void*) { return RoboSerial.read(); },
+        [](void*, const uint8_t* data, size_t len) { return RoboSerial.write(data, len); },
+        [](void*) { return micros(); },
+        [](void*) { delayMicroseconds(50); },
+        cancelled_fn,
+        nullptr,
+    };
+}
 #include "actuator_persistence_runtime.h"
 void reset(){fake_us=0;RoboSerial=Uart{};Serial=USB{};actuator_telemetry=Telemetry{};actuator_current_guard=Guard{};actuator_voltage_guard=Guard{};actuator_motor_channel=1;roboclaw_safety_timeout_ok=true;actuator_persistence_runtime::nvm_attempted=false;}
 int saves(){int n=0;for(const auto&w:RoboSerial.writes)if(w.size()==8){assert(w[1]==94);n++;}return n;}

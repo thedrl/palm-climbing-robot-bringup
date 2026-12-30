@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 #include <stdio.h>
-#include "odrive_live_usb.h"
+#include "../wheel/odrive_live_usb.h"
 #include "actuator_current_limit.h"
 namespace actuator_live {
 struct Value {

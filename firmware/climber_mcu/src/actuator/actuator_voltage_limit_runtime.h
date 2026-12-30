@@ -1,5 +1,5 @@
 #pragma once
-#include "actuator_voltage_limit_packet.h"
+#include "roboclaw_packet.h"
 struct ActuatorVoltageIO {
     bool cancelled(){return Serial.available()>0||!Serial;}
     bool readConfig(uint16_t&value){
@@ -15,8 +15,7 @@ struct ActuatorVoltageIO {
     }
     bool zeroPwm(){return actuator_current_io.zeroPwm();}
     bool writeLimits(const actuator_voltage::Limits&limit){
-        ActuatorCurrentPacketIO io;
-        return actuator_voltage::writeLimitPacket(io,roboclaw_addr,limit);
+        return roboclaw::writeVoltageLimit(makeRoboClawPort(),roboclaw_addr,limit.minimum,limit.maximum,limit.offset,12000);
     }
 } actuator_voltage_io;
 bool reportActuatorVoltageRefusal(){

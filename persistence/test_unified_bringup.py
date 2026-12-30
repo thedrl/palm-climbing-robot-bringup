@@ -277,6 +277,7 @@ int main() {
         _run([
             "g++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
             "-fsanitize=address,undefined", f"-I{SRC_DIR}",
+            f"-I{SRC_DIR / 'actuator'}", f"-I{SRC_DIR / 'wheel'}", f"-I{SRC_DIR / 'bench'}",
             str(cpp), "-o", str(binary),
         ])
         return _run([str(binary)])

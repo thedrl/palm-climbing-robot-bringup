@@ -60,6 +60,7 @@ uint8_t roboclaw_addr=0x80;
 struct String {
     std::string s;
     String(const char*p):s(p){}
+    const char* c_str()const{return s.c_str();}
     bool startsWith(const char*p)const{return s.compare(0,strlen(p),p)==0;}
     bool operator==(const char*p)const{return s==p;}
     bool operator!=(const char*p)const{return s!=p;}

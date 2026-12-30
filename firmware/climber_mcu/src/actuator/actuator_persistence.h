@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "actuator_current_limit.h"
+#include "roboclaw_packet.h"
 namespace actuator_persistence {
 struct Snapshot {
     uint8_t current[16]={}; // M1 max/regen, then M2 max/regen, unchanged raw fields.
@@ -10,9 +11,7 @@ struct Snapshot {
 };
 inline uint32_t be32(const uint8_t*p){return uint32_t(p[0])<<24|uint32_t(p[1])<<16|uint32_t(p[2])<<8|p[3];}
 inline uint16_t crcByte(uint16_t crc,uint8_t b){
-    crc^=uint16_t(b)<<8;
-    for(int i=0;i<8;++i)crc=(crc&0x8000)?uint16_t((crc<<1)^0x1021):uint16_t(crc<<1);
-    return crc;
+    return roboclaw::crcByte(crc,b);
 }
 inline void savePacket(uint8_t address,uint8_t(&packet)[8]){
     packet[0]=address;packet[1]=94;packet[2]=0xE2;packet[3]=0x2E;packet[4]=0xAB;packet[5]=0x7A;

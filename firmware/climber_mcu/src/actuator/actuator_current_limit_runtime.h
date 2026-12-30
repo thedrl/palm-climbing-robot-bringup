@@ -1,15 +1,7 @@
 #pragma once
-#include "actuator_current_limit_packet.h"
+#include "roboclaw_packet.h"
 // Controller settings are changed only by this guarded motion preparation,
 // never by the background telemetry poller. No NVM save or restart is sent.
-struct ActuatorCurrentPacketIO {
-    int availableForWrite(){return RoboSerial.availableForWrite();}
-    int available(){return RoboSerial.available();}
-    int read(){return RoboSerial.read();}
-    size_t write(const uint8_t*p,size_t n){return RoboSerial.write(p,n);}
-    uint32_t nowMicros(){return micros();}
-    void wait(){delayMicroseconds(50);}
-};
 struct ActuatorCurrentIO {
     bool cancelled(){return Serial.available()>0 || !Serial;}
     bool readLimit(uint8_t channel,uint32_t&value,uint32_t&return_limit){
@@ -28,8 +20,7 @@ struct ActuatorCurrentIO {
     bool writeLimit(uint8_t channel,uint32_t value,uint32_t return_limit){
         // The legacy library's two-argument setter writes zero as the second
         // field. Send the preserved pair explicitly; ACK alone grants no motion.
-        ActuatorCurrentPacketIO io;
-        return actuator_current::writeLimitPacket(io,roboclaw_addr,channel,value,return_limit);
+        return roboclaw::writeCurrentLimit(makeRoboClawPort(),roboclaw_addr,channel,value,return_limit,12000);
     }
 } actuator_current_io;
 
