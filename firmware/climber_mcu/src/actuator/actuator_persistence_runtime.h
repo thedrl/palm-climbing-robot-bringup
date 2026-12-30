@@ -1,4 +1,5 @@
 #pragma once
+#include "../safety_contract.h"
 #include "actuator_persistence.h"
 #include "actuator_safety.h"
 #include "roboclaw_packet.h"
@@ -40,7 +41,7 @@ struct IO {
         // M2 is physically unused; its known idle-current offset is not a fault.
         // Actual PWM must still be zero on BOTH channels. M1 current is exact 0.
         return pwm[0]==0&&pwm[1]==0&&pwm[2]==0&&pwm[3]==0&&current[0]==0&&current[1]==0&&
-            (actuator_persistence::be32(status)&~uint32_t(0x03000000))==0;
+            (actuator_persistence::be32(status)&~safety_contract::ROBOCLAW_WARNING_MASK)==0;
     }
     actuator_persistence::SendResult saveOnce(){
         using namespace actuator_persistence;

@@ -1,6 +1,5 @@
 #pragma once
-// Include after wheel_current_limits_runtime.h. Declare the BoolSdo global and
-// feed its observe() from onCanMessage beside the existing current SDO observer.
+// Include after wheel_current_limits_runtime.h. Uses the shared wheel_sdo global.
 // This explicit command never applies settings, clears errors, or arms a motor.
 static bool wheelSaveFreshIdle(int index, WheelCurrentSdoIO& io) {
     const uint32_t sequence=odrive_data[index].heartbeat_sequence;
@@ -33,29 +32,24 @@ bool saveWheelCurrentLimits(int index) {
     }
     Get_Version_msg_t version;
     if (!io.drain() || io.cancelled() || !odrives[index]->getVersion(version,100) || io.cancelled() ||
-        version.Protocol_Version!=2 || version.Hw_Version_Major!=5 ||
-        version.Hw_Version_Minor!=2 || version.Hw_Version_Variant!=0 ||
-        version.Fw_Version_Major!=0 || version.Fw_Version_Minor!=6 ||
-        (version.Fw_Version_Revision!=11 && version.Fw_Version_Revision!=12) || version.Fw_Version_Unreleased) {
+        !odrive_sdo::supportedVersion(version)) {
         Serial.println("Wheel save blocked: supported ODrive firmware/hardware not verified.");return false;
     }
     uint32_t commit=0;
-    wheel_current::Map map;
-    if (!wheel_current_sdo.readU32(io,LOCAL_ODRIVE_NODE_ID,13,commit) ||
-        !wheel_current::supported(version.Protocol_Version,version.Hw_Version_Major,
-          version.Hw_Version_Minor,version.Hw_Version_Variant,version.Fw_Version_Major,
-          version.Fw_Version_Minor,version.Fw_Version_Revision,version.Fw_Version_Unreleased,commit,map)) {
+    odrive_sdo::Endpoints endpoints;
+    if (!wheel_sdo.readU32(io,LOCAL_ODRIVE_NODE_ID,odrive_sdo::COMMIT_ENDPOINT,commit) ||
+        !odrive_sdo::resolveEndpoints(version,commit,endpoints)) {
         Serial.println("Wheel save blocked: known firmware commit not verified.");return false;
     }
     float soft=NAN,hard=NAN;
-    if (!wheel_current_sdo.readFloat(io,LOCAL_ODRIVE_NODE_ID,map.soft,soft) ||
-        !wheel_current_sdo.readFloat(io,LOCAL_ODRIVE_NODE_ID,map.hard,hard)) {
+    if (!wheel_sdo.readFloat(io,LOCAL_ODRIVE_NODE_ID,endpoints.current.soft,soft) ||
+        !wheel_sdo.readFloat(io,LOCAL_ODRIVE_NODE_ID,endpoints.current.hard,hard)) {
         Serial.println("Wheel save blocked: current limit read failed.");return false;
     }
-    const uint16_t first=wheel_persistence::startupFirst(version.Fw_Version_Revision);
+    const uint16_t first=endpoints.startup_first;
     uint8_t flags[5]={255,255,255,255,255};
     for (unsigned i=0;i<5;++i) {
-        if (!first || !wheel_persistence_bool_sdo.read(io,LOCAL_ODRIVE_NODE_ID,first+i,flags[i])) {
+        if (!first || !wheel_sdo.readBool(io,LOCAL_ODRIVE_NODE_ID,first+i,flags[i])) {
             Serial.printf("Wheel save blocked: startup flag endpoint %u not verified.\n",unsigned(first+i));return false;
         }
     }
@@ -68,8 +62,8 @@ bool saveWheelCurrentLimits(int index) {
     }
     // Recheck current values and fresh status after the startup reads. No current
     // write or implicit apply is permitted in this persistence-only command.
-    if (!wheel_current_sdo.readFloat(io,LOCAL_ODRIVE_NODE_ID,map.soft,soft) ||
-        !wheel_current_sdo.readFloat(io,LOCAL_ODRIVE_NODE_ID,map.hard,hard) ||
+    if (!wheel_sdo.readFloat(io,LOCAL_ODRIVE_NODE_ID,endpoints.current.soft,soft) ||
+        !wheel_sdo.readFloat(io,LOCAL_ODRIVE_NODE_ID,endpoints.current.hard,hard) ||
         !wheel_persistence::validSnapshot(soft,hard,flags) ||
         !wheelSaveFreshIdle(index,io) || !wheelSaveErrorsClear(index,io) ||
         !io.drain() || io.cancelled() ||

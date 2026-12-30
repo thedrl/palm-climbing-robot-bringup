@@ -1,6 +1,7 @@
 """Strict, read-only RoboClaw snapshot display. Never opens ports or sends commands."""
 from dataclasses import dataclass, replace
 import math,threading,time
+import safety_contract
 STALE_SECONDS=.6
 STATES={0:'Waiting',1:'Idle',2:'Moving',3:'Paused · press Stop for idle readings',4:'Read fault · press Stop',5:'Stop NOT confirmed'}
 @dataclass(frozen=True)
@@ -34,7 +35,7 @@ def parse_sample(text,unit,now):
         if any(not -1<=a<=0xffffffff for a in ages):return None
         v,c1,c2,p1,p2,limit,error,command,setting=values
         if not 0<=v<=65535 or any(not -32768<=x<=32767 for x in (c1,c2,p1,p2)):return None
-        if not 0<=limit<=0xffffffff or not 0<=error<=0xffffffff or not -127<=command<=127 or not 1<=setting<=60:return None
+        if not 0<=limit<=0xffffffff or not 0<=error<=0xffffffff or not -127<=command<=127 or not 1<=setting<=safety_contract.ACTUATOR_MANUAL_POWER_MAX:return None
         if version==1:return Sample(board,seq,channel,state,ages,values,now)
         uptime,encoder_age,encoder_ticks,encoder_status,limit_bits=data[18:]
         if not 0<=uptime<=0xffffffff or not -1<=encoder_age<=0xffffffff:return None
@@ -91,5 +92,5 @@ def display_row(sample,connected,now):
         a=sample.ages[group]
         return f'{number/scale:.2f}' if a>=0 and a+age*1000<=max_age else '—'
     current=c1 if sample.channel==1 else c2;pwm=p1 if sample.channel==1 else p2
-    if sample.ages[4]>=0 and sample.ages[4]+age*1000<=600 and error&~0x03000000:status+=f' · status 0x{error:08X}'
+    if sample.ages[4]>=0 and sample.ages[4]+age*1000<=600 and error&~safety_contract.ROBOCLAW_WARNING_MASK:status+=f' · status 0x{error:08X}'
     return (value(v,0,10),value(current,1,100),value(pwm,2,327.67),value(limit,3,100,30000),f'{command*100/127:.1f}',f'{setting*100/127:.1f}',status)

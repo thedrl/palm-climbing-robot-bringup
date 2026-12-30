@@ -1,3 +1,4 @@
+#include "../safety_contract.h"
 #include "actuator_safety.h"
 
 #include <string.h>
@@ -51,7 +52,7 @@ const char* persistenceFailureReason(actuator_persistence::Result result) {
         case actuator_persistence::Result::UNSAFE_STARTUP:
             return "requires known packet config 0x0063 and all input modes zero; reset could start motion, no save sent";
         case actuator_persistence::Result::CURRENT_NOT_PREPARED:
-            return "M1 current limit must already be 7.95-8.00 A; no save sent";
+            return "M1 current limit must already be " SAFETY_ACTUATOR_CURRENT_RANGE_STR "; no save sent";
         case actuator_persistence::Result::NOT_STOPPED:
             return "zero PWM/M1 current and healthy status not confirmed";
         case actuator_persistence::Result::ALREADY_ATTEMPTED:

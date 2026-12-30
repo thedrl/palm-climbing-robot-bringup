@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <errno.h>
 #include <ctype.h>
+#include "../safety_contract.h"
 
 namespace actuator_bench {
 static constexpr uint32_t SAMPLE_PERIOD_MS = 50;
@@ -73,7 +74,7 @@ inline const char* healthy(const Sample& s, const Config& c,
                            M1CurrentCheck m1 = M1CurrentCheck::enforce_trip) {
     if (!s.encoder_ok || !s.current_ok || !s.voltage_ok || !s.status_ok || !s.pwm_ok) return "invalid_telemetry";
     if (s.read_ms > SAMPLE_BUDGET_MS) return "slow_telemetry";
-    if (s.status & ~0x03000000UL) return "controller_status";
+    if (s.status & ~safety_contract::ROBOCLAW_WARNING_MASK) return "controller_status";
     if (s.forward_limit && s.reverse_limit) return "conflicting_limits";
     double voltage = s.voltage10 / 10.0;
     if (voltage < c.min_v || voltage > c.max_v) return "voltage_outside_window";

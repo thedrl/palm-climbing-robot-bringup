@@ -1,39 +1,24 @@
 #pragma once
-// Include after wheel_persistence_runtime.h. Declare wheel_tuning::ByteSdo
-// wheel_tuning_byte_sdo; and feed wheel_tuning_byte_sdo.observe(...) from
-// onCanMessage alongside wheel_current_sdo and wheel_persistence_bool_sdo.
+// Include after wheel_persistence_runtime.h. Uses the shared wheel_sdo global.
 
 static bool resolveWheelTuningMap(int index, WheelCurrentSdoIO& io,
-        Get_Version_msg_t& v, uint32_t& commit, wheel_tuning::Map& map) {
+        Get_Version_msg_t& v, uint32_t& commit, odrive_sdo::Endpoints& endpoints) {
     if (io.cancelled() || !io.drain() || io.cancelled() ||
         !odrives[index]->getVersion(v, 100) || io.cancelled()) {
         Serial.println("Wheel tuning blocked: ODrive version/link not verified.");
         return false;
     }
-    if (v.Protocol_Version != 2 || v.Hw_Version_Major != 5 || v.Hw_Version_Minor != 2 ||
-        v.Hw_Version_Variant != 0 || v.Fw_Version_Major != 0 || v.Fw_Version_Minor != 6 ||
-        (v.Fw_Version_Revision != 11 && v.Fw_Version_Revision != 12) || v.Fw_Version_Unreleased) {
+    if (!odrive_sdo::supportedVersion(v)) {
         Serial.println("Wheel tuning blocked: unsupported ODrive firmware/hardware.");
         return false;
     }
-    if (!wheel_current_sdo.readU32(io, LOCAL_ODRIVE_NODE_ID, 13, commit) ||
-        !wheel_tuning::supported(v.Protocol_Version, v.Hw_Version_Major, v.Hw_Version_Minor,
-            v.Hw_Version_Variant, v.Fw_Version_Major, v.Fw_Version_Minor,
-            v.Fw_Version_Revision, v.Fw_Version_Unreleased, commit, map)) {
+    if (!wheel_sdo.readU32(io, LOCAL_ODRIVE_NODE_ID, odrive_sdo::COMMIT_ENDPOINT, commit) ||
+        !odrive_sdo::resolveEndpoints(v, commit, endpoints)) {
         Serial.printf("Wheel tuning blocked: unsupported/missing firmware commit 0x%08lX.\n",
             (unsigned long)commit);
         return false;
     }
     return true;
-}
-
-static bool readTuningFloatAllowInf(WheelCurrentSdoIO& io, uint16_t endpoint, float& out) {
-    uint32_t bits = 0;
-    if (!wheel_current_sdo.readU32(io, LOCAL_ODRIVE_NODE_ID, endpoint, bits)) {
-        return false;
-    }
-    memcpy(&out, &bits, 4);
-    return !isnan(out);
 }
 
 static bool writeAndVerifyTuningFloat(int index, WheelCurrentSdoIO& io,
@@ -42,12 +27,12 @@ static bool writeAndVerifyTuningFloat(int index, WheelCurrentSdoIO& io,
         Serial.printf("Wheel tuning cancelled before writing %s.\n", name);
         return false;
     }
-    if (!wheel_current_sdo.writeFloat(io, LOCAL_ODRIVE_NODE_ID, endpoint, target)) {
+    if (!wheel_sdo.writeFloat(io, LOCAL_ODRIVE_NODE_ID, endpoint, target)) {
         Serial.printf("Wheel tuning write failed: %s (ep %u).\n", name, unsigned(endpoint));
         return false;
     }
     float actual = NAN;
-    if (!wheel_current_sdo.readFloat(io, LOCAL_ODRIVE_NODE_ID, endpoint, actual) ||
+    if (!wheel_sdo.readFloat(io, LOCAL_ODRIVE_NODE_ID, endpoint, actual) ||
         !wheel_tuning::closeEnough(actual, target)) {
         Serial.printf("Wheel tuning readback mismatch: %s requested=%.4f actual=%.4f.\n",
             name, target, actual);
@@ -72,17 +57,12 @@ bool printWheelTuning(int index) {
     }
     Get_Version_msg_t v;
     uint32_t commit = 0;
-    wheel_tuning::Map map;
-    if (!resolveWheelTuningMap(index, io, v, commit, map)) {
+    odrive_sdo::Endpoints endpoints;
+    if (!resolveWheelTuningMap(index, io, v, commit, endpoints)) {
         return false;
     }
-    wheel_current::Map cmap;
-    if (!wheel_current::supported(v.Protocol_Version, v.Hw_Version_Major, v.Hw_Version_Minor,
-            v.Hw_Version_Variant, v.Fw_Version_Major, v.Fw_Version_Minor,
-            v.Fw_Version_Revision, v.Fw_Version_Unreleased, commit, cmap)) {
-        Serial.println("Wheel tuning unavailable: current limit map unsupported.");
-        return false;
-    }
+    const auto& map = endpoints.tuning;
+    const auto& cmap = endpoints.current;
 
     float soft = NAN, hard = NAN;
     float vel_gain = NAN, vel_ig = NAN, vel_il = NAN, vel_tol = NAN, vel_ramp = NAN;
@@ -107,16 +87,16 @@ bool printWheelTuning(int index) {
         {map.dc_max_neg_current, &dc_neg},
     };
     for (const auto& r : reads) {
-        if (!readTuningFloatAllowInf(io, r.ep, *r.dst)) {
+        if (!wheel_sdo.readFloatAllowInf(io, LOCAL_ODRIVE_NODE_ID, r.ep, *r.dst)) {
             Serial.printf("Wheel tuning unavailable: endpoint %u read failed.\n", unsigned(r.ep));
             return false;
         }
     }
 
     uint8_t brake_en = 255, offset_valid = 255, rs485_status = 255;
-    if (!wheel_persistence_bool_sdo.read(io, LOCAL_ODRIVE_NODE_ID, map.brake_resistor_enable, brake_en) ||
-        !wheel_persistence_bool_sdo.read(io, LOCAL_ODRIVE_NODE_ID, map.comm_offset_valid, offset_valid) ||
-        !wheel_tuning_byte_sdo.read(io, LOCAL_ODRIVE_NODE_ID, map.rs485_status, rs485_status)) {
+    if (!wheel_sdo.readBool(io, LOCAL_ODRIVE_NODE_ID, map.brake_resistor_enable, brake_en) ||
+        !wheel_sdo.readBool(io, LOCAL_ODRIVE_NODE_ID, map.comm_offset_valid, offset_valid) ||
+        !wheel_sdo.readU8(io, LOCAL_ODRIVE_NODE_ID, map.rs485_status, rs485_status)) {
         Serial.println("Wheel tuning unavailable: encoder/brake status read failed.");
         return false;
     }
@@ -149,10 +129,11 @@ bool applyWheelTuningPreset(int index) {
     }
     Get_Version_msg_t v;
     uint32_t commit = 0;
-    wheel_tuning::Map map;
-    if (!resolveWheelTuningMap(index, io, v, commit, map)) {
+    odrive_sdo::Endpoints endpoints;
+    if (!resolveWheelTuningMap(index, io, v, commit, endpoints)) {
         return false;
     }
+    const auto& map = endpoints.tuning;
 
     struct PresetWrite {
         const char* name;
@@ -191,10 +172,11 @@ bool setWheelTuningParam(int index, const char* name, float value) {
     }
     Get_Version_msg_t v;
     uint32_t commit = 0;
-    wheel_tuning::Map map;
-    if (!resolveWheelTuningMap(index, io, v, commit, map)) {
+    odrive_sdo::Endpoints endpoints;
+    if (!resolveWheelTuningMap(index, io, v, commit, endpoints)) {
         return false;
     }
+    const auto& map = endpoints.tuning;
     uint16_t endpoint = 0;
     float min_val = 0.0f, max_val = 0.0f;
     if (!wheel_tuning::lookupParam(name, map, endpoint, min_val, max_val)) {
@@ -228,13 +210,14 @@ bool calibrateWheelEncoderOffset(int index) {
     }
     Get_Version_msg_t v;
     uint32_t commit = 0;
-    wheel_tuning::Map map;
-    if (!resolveWheelTuningMap(index, io, v, commit, map)) {
+    odrive_sdo::Endpoints endpoints;
+    if (!resolveWheelTuningMap(index, io, v, commit, endpoints)) {
         return false;
     }
+    const auto& map = endpoints.tuning;
 
     uint8_t rs485_status = 255;
-    if (!wheel_tuning_byte_sdo.read(io, LOCAL_ODRIVE_NODE_ID, map.rs485_status, rs485_status)) {
+    if (!wheel_sdo.readU8(io, LOCAL_ODRIVE_NODE_ID, map.rs485_status, rs485_status)) {
         Serial.println("Wheel cal blocked: could not read rs485_encoder_group0.status.");
         return false;
     }
@@ -319,8 +302,8 @@ bool calibrateWheelEncoderOffset(int index) {
     }
 
     uint8_t offset_valid = 255;
-    if (!wheel_persistence_bool_sdo.read(io, LOCAL_ODRIVE_NODE_ID, map.comm_offset_valid, offset_valid) ||
-        !wheel_tuning_byte_sdo.read(io, LOCAL_ODRIVE_NODE_ID, map.rs485_status, rs485_status)) {
+    if (!wheel_sdo.readBool(io, LOCAL_ODRIVE_NODE_ID, map.comm_offset_valid, offset_valid) ||
+        !wheel_sdo.readU8(io, LOCAL_ODRIVE_NODE_ID, map.rs485_status, rs485_status)) {
         Serial.println("Wheel cal post-check failed: could not verify offset_valid/rs485_status.");
         return false;
     }

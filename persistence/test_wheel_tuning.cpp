@@ -6,6 +6,7 @@
 #include <map>
 #include <vector>
 
+#include "odrive_sdo.h"
 #include "wheel_current_limits.h"
 #include "wheel_persistence_policy.h"
 #include "wheel_tuning_policy.h"
@@ -107,9 +108,7 @@ struct Env {
     std::vector<uint8_t> pending_sdo;
 } e;
 
-wheel_current::Sdo wheel_current_sdo;
-wheel_persistence::BoolSdo wheel_persistence_bool_sdo;
-wheel_tuning::ByteSdo wheel_tuning_byte_sdo;
+odrive_sdo::Sdo wheel_sdo;
 bool wheel_limits_verified[NUM_LOCAL_ODRIVES] = {false};
 uint32_t wheel_limits_verified_gen[NUM_LOCAL_ODRIVES] = {0};
 
@@ -140,22 +139,21 @@ static void replySdo() {
         (void)v;
         (void)bits;
         uint8_t resp[4] = {1, uint8_t(ep), uint8_t(ep >> 8), 0};
-        wheel_current_sdo.observe((uint32_t(LOCAL_ODRIVE_NODE_ID) << 5) | 5u, 4, resp);
+        wheel_sdo.observe((uint32_t(LOCAL_ODRIVE_NODE_ID) << 5) | 5u, 4, resp);
         return;
     }
-    if (ep == 13) {
+    if (ep == odrive_sdo::COMMIT_ENDPOINT) {
         uint8_t resp[8] = {
             0, uint8_t(ep), uint8_t(ep >> 8), 0,
             uint8_t(e.commit), uint8_t(e.commit >> 8), uint8_t(e.commit >> 16), uint8_t(e.commit >> 24)
         };
-        wheel_current_sdo.observe((uint32_t(LOCAL_ODRIVE_NODE_ID) << 5) | 5u, 8, resp);
+        wheel_sdo.observe((uint32_t(LOCAL_ODRIVE_NODE_ID) << 5) | 5u, 8, resp);
         return;
     }
     if (e.bytes.count(ep)) {
         uint8_t resp[5] = {0, uint8_t(ep), uint8_t(ep >> 8), 0, e.bytes[ep]};
         const uint32_t id = (uint32_t(LOCAL_ODRIVE_NODE_ID) << 5) | 5u;
-        wheel_persistence_bool_sdo.observe(id, 5, resp);
-        wheel_tuning_byte_sdo.observe(id, 5, resp);
+        wheel_sdo.observe(id, 5, resp);
         return;
     }
     if (e.floats.count(ep)) {
@@ -166,7 +164,7 @@ static void replySdo() {
             0, uint8_t(ep), uint8_t(ep >> 8), 0,
             uint8_t(bits), uint8_t(bits >> 8), uint8_t(bits >> 16), uint8_t(bits >> 24)
         };
-        wheel_current_sdo.observe((uint32_t(LOCAL_ODRIVE_NODE_ID) << 5) | 5u, 8, resp);
+        wheel_sdo.observe((uint32_t(LOCAL_ODRIVE_NODE_ID) << 5) | 5u, 8, resp);
     }
 }
 
@@ -307,15 +305,14 @@ static void resetEnv(uint8_t rev = 11) {
     odrive_data[0] = Data{};
     wheel_limits_verified[0] = false;
     wheel_limits_verified_gen[0] = 0;
-    wheel_current_sdo.cancel();
-    wheel_persistence_bool_sdo.cancel();
-    wheel_tuning_byte_sdo.cancel();
+    wheel_sdo.cancel();
     seedEndpoints(rev);
 }
 
 static void testPolicy() {
-    wheel_tuning::Map m;
-    CHECK(wheel_tuning::supported(2, 5, 2, 0, 0, 6, 11, 0, 0xc063d552u, m));
+    odrive_sdo::Endpoints eps;
+    CHECK(odrive_sdo::resolveEndpoints(2, 5, 2, 0, 0, 6, 11, 0, 0xc063d552u, eps));
+    wheel_tuning::Map m = eps.tuning;
     CHECK(m.vel_gain == 371 && m.vel_integrator_gain == 372 && m.vel_integrator_limit == 373);
     CHECK(m.vel_limit_tolerance == 375 && m.vel_ramp_rate == 376);
     CHECK(m.spinout_mech_thresh == 390 && m.spinout_elec_thresh == 391);
@@ -323,10 +320,12 @@ static void testPolicy() {
     CHECK(m.dc_max_pos_current == 163 && m.dc_max_neg_current == 164);
     CHECK(m.brake_resistor_enable == 195 && m.comm_offset_valid == 458 && m.rs485_status == 601);
 
-    CHECK(wheel_tuning::supported(2, 5, 2, 0, 0, 6, 11, 0, 0xb3c4cf45u, m));
+    CHECK(odrive_sdo::resolveEndpoints(2, 5, 2, 0, 0, 6, 11, 0, 0xb3c4cf45u, eps));
+    m = eps.tuning;
     CHECK(m.vel_gain == 371);
 
-    CHECK(wheel_tuning::supported(2, 5, 2, 0, 0, 6, 12, 0, 0xd92a33feu, m));
+    CHECK(odrive_sdo::resolveEndpoints(2, 5, 2, 0, 0, 6, 12, 0, 0xd92a33feu, eps));
+    m = eps.tuning;
     CHECK(m.vel_gain == 392 && m.vel_integrator_gain == 393 && m.vel_integrator_limit == 394);
     CHECK(m.vel_limit_tolerance == 397 && m.vel_ramp_rate == 398);
     CHECK(m.spinout_mech_thresh == 412 && m.spinout_elec_thresh == 413);
@@ -334,12 +333,12 @@ static void testPolicy() {
     CHECK(m.dc_max_pos_current == 168 && m.dc_max_neg_current == 169);
     CHECK(m.brake_resistor_enable == 212 && m.comm_offset_valid == 480 && m.rs485_status == 629);
 
-    wheel_tuning::Map bad;
-    CHECK(wheel_tuning::supported(2, 5, 2, 0, 0, 6, 12, 0, 0x5de70d7bu, m));
-    CHECK(!wheel_tuning::supported(2, 5, 2, 0, 0, 6, 11, 1, 0xb3c4cf45u, bad));
-    CHECK(!wheel_tuning::supported(2, 5, 2, 0, 0, 6, 13, 0, 0xb3c4cf45u, bad));
-    CHECK(!wheel_tuning::supported(2, 5, 2, 0, 0, 6, 11, 0, 0x12345678u, bad));
-    CHECK(!wheel_tuning::supported(2, 4, 2, 0, 0, 6, 11, 0, 0xb3c4cf45u, bad));
+    odrive_sdo::Endpoints bad;
+    CHECK(odrive_sdo::resolveEndpoints(2, 5, 2, 0, 0, 6, 12, 0, 0x5de70d7bu, eps));
+    CHECK(!odrive_sdo::resolveEndpoints(2, 5, 2, 0, 0, 6, 11, 1, 0xb3c4cf45u, bad));
+    CHECK(!odrive_sdo::resolveEndpoints(2, 5, 2, 0, 0, 6, 13, 0, 0xb3c4cf45u, bad));
+    CHECK(!odrive_sdo::resolveEndpoints(2, 5, 2, 0, 0, 6, 11, 0, 0x12345678u, bad));
+    CHECK(!odrive_sdo::resolveEndpoints(2, 4, 2, 0, 0, 6, 11, 0, 0xb3c4cf45u, bad));
 
     uint16_t ep = 0;
     float lo = 0.0f, hi = 0.0f;
@@ -362,17 +361,34 @@ static void testPolicy() {
     CHECK(!wheel_tuning::lookupParam("", m, ep, lo, hi));
     CHECK(!wheel_tuning::lookupParam("bogus_param", m, ep, lo, hi));
 
-    wheel_tuning::ByteSdo bs;
-    bs.waiting = true;
-    bs.node = 0;
-    bs.endpoint = 601;
+    odrive_sdo::Sdo s;
+    s.begin(0, 601, 5, false);
     uint8_t msg[8] = {0, 0x59, 0x02, 0, 0x42, 0, 0, 0};  // 601 = 0x0259
-    bs.observe(37, 5, msg); CHECK(!bs.received);         // wrong node
-    bs.observe(5, 4, msg); CHECK(!bs.received);          // wrong len
-    bs.observe(5, 8, msg); CHECK(!bs.received);          // wrong len
-    msg[1] = 0x58; bs.observe(5, 5, msg); CHECK(!bs.received);  // wrong endpoint
-    msg[1] = 0x59; bs.observe(5, 5, msg); CHECK(bs.received && bs.value == 0x42);
-    bs.cancel(); bs.observe(5, 5, msg); CHECK(!bs.received);
+    s.observe(37, 5, msg); CHECK(!s.received);         // wrong node
+    s.observe(5, 4, msg); CHECK(!s.received);          // wrong len
+    s.observe(5, 8, msg); CHECK(!s.received);          // wrong len
+    msg[1] = 0x58; s.observe(5, 5, msg); CHECK(!s.received);  // wrong endpoint
+    msg[1] = 0x59; s.observe(5, 5, msg); CHECK(s.received && s.value == 0x42);
+    s.cancel(); s.observe(5, 5, msg); CHECK(!s.received);
+
+    // readFloatAllowInf accepts +/-INFINITY and rejects NAN.
+    resetEnv(11);
+    WheelCurrentSdoIO io{0};
+    float fval = 0.0f;
+    e.floats[373] = INFINITY;
+    CHECK(wheel_sdo.readFloatAllowInf(io, LOCAL_ODRIVE_NODE_ID, 373, fval) && std::isinf(fval) && fval > 0);
+    e.floats[373] = -INFINITY;
+    CHECK(wheel_sdo.readFloatAllowInf(io, LOCAL_ODRIVE_NODE_ID, 373, fval) && std::isinf(fval) && fval < 0);
+    e.floats[373] = NAN;
+    CHECK(!wheel_sdo.readFloatAllowInf(io, LOCAL_ODRIVE_NODE_ID, 373, fval));
+    // readBool rejects > 1; readU8 accepts 0..255.
+    uint8_t bval = 255;
+    e.bytes[601] = 0x42;
+    CHECK(wheel_sdo.readU8(io, LOCAL_ODRIVE_NODE_ID, 601, bval) && bval == 0x42);
+    e.bytes[458] = 2;
+    CHECK(!wheel_sdo.readBool(io, LOCAL_ODRIVE_NODE_ID, 458, bval));
+    e.bytes[458] = 1;
+    CHECK(wheel_sdo.readBool(io, LOCAL_ODRIVE_NODE_ID, 458, bval) && bval == 1);
 }
 
 static void testPrintAndApply() {

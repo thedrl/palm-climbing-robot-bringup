@@ -21,13 +21,32 @@ To flash a unit directly, select its USB serial explicitly with `dfu-util` and u
 
 The GUI now includes an **Actuator Monitor** tab for all four arms: current, encoder counts, source-timed speed, displacement since a display mark, and 60-second plots. It logs structured observations automatically while manual controls remain in charge. Optional contact hints are disabled until configured and never start Hold or change motor output. Encoder streaming requires the new firmware revision ending in `v20-actuator-monitor`; old firmware still supplies amperage only. See [usage, logging and limitations](Gui/ACTUATOR_MONITOR_README.md) and [build/deployment status](evidence/actuator-monitor-20261214/manifest.json).
 
+## Safety Contract
+
+Cross-language safety constants shared between the ESP32 C++ firmware (`firmware/climber_mcu/src/`) and the Python GUI (`Gui/`) live in a single source of truth: [`safety_contract.json`](safety_contract.json).
+
+It covers:
+- Actuator current ceiling (`target_raw`, `min_accepted_raw`, `raw_scale`)
+- Manual actuator power (`default`, `max`, `raw_scale`)
+- RoboClaw harmless warning bitmask (`roboclaw_warning_mask`)
+- ODrive wheel tuning parameter bounds (`wheel_tuning.params`)
+
+The GUI loads `safety_contract.json` directly at runtime via [`Gui/safety_contract.py`](Gui/safety_contract.py). The firmware compiles against the generated header [`firmware/climber_mcu/src/safety_contract.h`](firmware/climber_mcu/src/safety_contract.h).
+
+```bash
+python3 generate_safety_contract.py          # regenerate safety_contract.h (writes only if changed)
+python3 generate_safety_contract.py --check  # fail if safety_contract.h drifted from JSON
+```
+
+PlatformIO runs the generator automatically as a `pre:` build hook (`firmware/climber_mcu/scripts/pre_safety_contract.py`), and `verify_persistence.py` checks that the committed header matches `safety_contract.json`.
+
 ## Manual actuator current ceiling — 2026-12-11
 
 The `2026-11-19-v19-unified-manual60-current8a` build raises the actuator current ceiling to **8.00 A**, accepting controller readback from 7.95–8.00 A to accommodate quantization. It preserves stop-on-current-warning, manual release-to-stop, the existing movement timeout, and the 60/127 default and maximum drive. The current-setting, readback, recovery, and save paths use the same ceiling. No automatic gripping or holding mode is added.
 
 ## Manual actuator default — 2026-12-11
 
-The `2026-11-19-v19-unified-manual60` build defaults manual actuator power to **60/127 (47.2%)** on all four units. The GUI starts at the same value. `act power` reports the compiled reboot default; temporary `act power N` changes still reset at reboot. Homing power stays at 40, and the existing fresh-telemetry, 6.75 A current-limit, and nominal 12 V average-voltage checks still apply before manual motion. Startup continues to command Stop.
+The `2026-11-19-v19-unified-manual60` build defaults manual actuator power to **60/127 (47.2%)** on all four units. The GUI starts at the same value. `act power` reports the compiled reboot default; temporary `act power N` changes still reset at reboot. Homing power stays at 40, and the existing fresh-telemetry, current-limit (originally 6.75 A; raised to 8.00 A in `manual60-current8a` above), and nominal 12 V average-voltage checks still apply before manual motion. Startup continues to command Stop.
 
 ## V19 — Unified ESP32 Firmware & GUI CAN Controls
 
@@ -93,7 +112,7 @@ The button cannot override an active RoboClaw fault, a pressed destination limit
 
 ### Scope and limits
 
-No motion test, firmware upload, calibration, current-limit change, or nonvolatile save was performed for this update. The requested operating settings remain 35 A / 38 A for ODrive and a maximum 6.75 A for the actuator; this revision does not raise them. Physical reversal remains untested.
+No motion test, firmware upload, calibration, current-limit change, or nonvolatile save was performed for this update. At the time of V18 (historical), the requested operating settings were 35 A / 38 A for ODrive and a maximum 6.75 A for the actuator; current firmware raises the actuator ceiling to 8.00 A (see `safety_contract.json`). Physical reversal remains untested.
 
 The copied `units/` and persistence helpers are the pre-existing V17 source/reference package, not newly built V18 firmware. The prior deployment map is preserved in `evidence/v19-deployment-20261209/before-FIRMWARE_MAP.json`; the root `FIRMWARE_MAP.json` now records V19. A GUI revision number alone does not establish the installed ESP32 version.
 

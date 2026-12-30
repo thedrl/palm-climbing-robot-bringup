@@ -2,6 +2,7 @@
 from collections import deque
 import threading
 import time
+import safety_contract
 
 
 class Recovery:
@@ -97,9 +98,9 @@ class Recovery:
                         raise RuntimeError('fresh readings do not confirm idle/zero PWM')
                     if sample.channel != 1 or abs(sample.values[1]) > 50:
                         raise RuntimeError('fresh M1 current/channel does not confirm the stopped actuator')
-                    if not 795 <= sample.values[5] <= 800:
-                        raise RuntimeError('fresh actuator current limit is outside 7.95–8.00 A')
-                    remaining = status & ~0x03000000
+                    if not safety_contract.ACTUATOR_CURRENT_MIN_ACCEPTED_RAW <= sample.values[5] <= safety_contract.ACTUATOR_CURRENT_TARGET_RAW:
+                        raise RuntimeError(f'fresh actuator current limit is outside {safety_contract.ACTUATOR_CURRENT_RANGE_STR}')
+                    remaining = status & ~safety_contract.ROBOCLAW_WARNING_MASK
                     if remaining:
                         self.report(unit.index, f'Stop acknowledged; zero PWM. Controller status remains 0x{status:08X}; inspect Unit diagnostics.')
                     else:

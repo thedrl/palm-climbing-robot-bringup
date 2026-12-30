@@ -7,10 +7,11 @@ from dataclasses import dataclass
 import math
 import threading
 import time
+import safety_contract
 
 _U32 = 0xFFFFFFFF
 _HALF = 0x80000000
-_WARNING_BITS = 0x03000000
+_WARNING_BITS = safety_contract.ROBOCLAW_WARNING_MASK
 
 
 @dataclass(frozen=True)

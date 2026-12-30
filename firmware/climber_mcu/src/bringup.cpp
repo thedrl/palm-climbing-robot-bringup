@@ -10,6 +10,7 @@
 #include "driver/twai.h"
 #include "wheel/odrive_can_transport.h"
 #include "wheel/can_link_recovery.h"
+#include "wheel/odrive_sdo.h"
 #include "wheel/wheel_current_limits.h"
 #include "wheel/wheel_persistence_policy.h"
 #include "wheel/wheel_tuning_policy.h"
@@ -20,6 +21,7 @@
 #include "actuator/roboclaw_packet.h"
 #include "actuator/actuator_safety.h"
 #include "wheel/wheel_fault_status.h"
+#include "safety_contract.h"
 #include "unit_config.h"
 
 // ---------- Hardware configuration ----------
@@ -102,9 +104,7 @@ static constexpr float ODRIVE_STOP_SPEED_TURNS_PER_SEC = 0.05f;
 static constexpr char WHEEL_STOP_REVISION[] = "2026-09-14-wheel-stop-fix1";
 
 ESP32TWAIIntf can_intf;
-wheel_current::Sdo wheel_current_sdo;
-wheel_persistence::BoolSdo wheel_persistence_bool_sdo;
-wheel_tuning::ByteSdo wheel_tuning_byte_sdo;
+odrive_sdo::Sdo wheel_sdo;
 bool wheel_limits_verified[NUM_LOCAL_ODRIVES] = {false};
 uint32_t wheel_limits_verified_gen[NUM_LOCAL_ODRIVES] = {0};
 ODriveCAN local_odrive(wrap_can_intf(can_intf), LOCAL_ODRIVE_NODE_ID);
@@ -242,9 +242,7 @@ void onFeedback(Get_Encoder_Estimates_msg_t& msg, void* user_data) {
 }
 
 void onCanMessage(const CanMsg& msg) {
-    wheel_current_sdo.observe(msg.id, msg.len, msg.buffer);
-    wheel_persistence_bool_sdo.observe(msg.id, msg.len, msg.buffer);
-    wheel_tuning_byte_sdo.observe(msg.id, msg.len, msg.buffer);
+    wheel_sdo.observe(msg.id, msg.len, msg.buffer);
     wheel_fault.observe(msg.id, msg.len, msg.buffer, millis(), LOCAL_ODRIVE_NODE_ID, live_telemetry);
     live_telemetry.receive(msg.id, msg.len, msg.buffer, millis(), LOCAL_ODRIVE_NODE_ID);
     if (can_watch_enabled && can_watch_count < CAN_WATCH_MAX_FRAMES) {
@@ -2104,7 +2102,7 @@ bool printActuatorMotionDiagnostics(int32_t ticks, int applied_power, uint32_t e
         (unsigned long)elapsed_ms, (long)ticks, applied_power, pwm1, pwm2, pwm_ok,
         current1 / 100.0f, current2 / 100.0f, current_ok, voltage / 10.0f, voltage_ok,
         (unsigned long)status, status_ok, (unsigned long)(millis() - sample_start_ms));
-    return pwm_ok && current_ok && voltage_ok && status_ok && (status & ~0x03000000UL) == 0;
+    return pwm_ok && current_ok && voltage_ok && status_ok && (status & ~safety_contract::ROBOCLAW_WARNING_MASK) == 0;
 }
 #endif
 
@@ -2639,10 +2637,10 @@ void printHelp() {
     Serial.println("  act voltage apply  verify/apply 25.2 V max with zero PWM; no movement");
     Serial.println("  act voltage restore-min N  restore recorded minimum by one raw count; no movement");
     Serial.println("  act limits         read both raw current-limit fields; no changes");
-    Serial.println("  act current        stop, set/verify 8.00 A ceiling; no move");
+    Serial.println("  act current        stop, set/verify " SAFETY_ACTUATOR_CURRENT_TARGET_A_STR " A ceiling; no move");
     Serial.println("  act current save   save verified current/configuration; RoboClaw resets; prior Stop required");
     Serial.println("  w0 current save    save verified 35/50 A configuration; ODrive resets; healthy IDLE required");
-    Serial.println("  act power N        manual drive ceiling 1..60; change only while stopped");
+    Serial.println("  act power N        manual drive ceiling " SAFETY_ACTUATOR_MANUAL_POWER_RANGE_STR "; change only while stopped");
     Serial.println("  act stop           stop actuator");
     Serial.println("  act center         run FWD/REV limits, then center actuator");
 #if ENABLE_BENCH_DIAGNOSTICS
@@ -2964,7 +2962,7 @@ void handleCommand(String command) {
         }
         if (ensureActuatorCurrentCeiling(actuator_motor_channel)) {
             actuator_scope.touches = false; // Both zero commands acknowledged; resume idle polling.
-            Serial.printf("Actuator M%u limit readback: %.2f A; target <=8.00 A.\n",
+            Serial.printf("Actuator M%u limit readback: %.2f A; target <=" SAFETY_ACTUATOR_CURRENT_TARGET_A_STR " A.\n",
                 actuator_motor_channel, actuator_telemetry.limit.a / 100.0f);
         }
         return;
@@ -2975,7 +2973,7 @@ void handleCommand(String command) {
             char* end = nullptr; errno = 0;
             long target = strtol(value, &end, 10);
             if (errno || end == value || *end != '\0' || target < 1 || target > actuator_live::Telemetry::MAX_MANUAL_POWER) {
-                Serial.println("Usage: act power N (1..60); does not move the motor."); return;
+                Serial.println("Usage: act power N (" SAFETY_ACTUATOR_MANUAL_POWER_RANGE_STR "); does not move the motor."); return;
             }
             if (target > 40 && actuator_telemetry.known_idle && !actuator_telemetry.manual && !actuator_telemetry.fault) {
                 if (actuator_current_guard.failed()) { Serial.println("Actuator fault: press Stop before changing power.");return; }

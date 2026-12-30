@@ -1,7 +1,7 @@
 #pragma once
 // Include after wheelStartCancelled() and pumpCanOnce() have been defined.
-// Declare global wheel_current::Sdo wheel_current_sdo; before onCanMessage,
-// and feed frames to wheel_current_sdo.observe(msg.id,msg.len,msg.buffer).
+// Declare global odrive_sdo::Sdo wheel_sdo; before onCanMessage,
+// and feed frames to wheel_sdo.observe(msg.id,msg.len,msg.buffer).
 struct WheelCurrentSdoIO {
     int index;
     uint32_t now() const { return millis(); }
@@ -38,10 +38,10 @@ struct WheelCurrentApplyIO {
             odrive_data[index].last_heartbeat.Axis_Error==0;
     }
     bool read(uint16_t endpoint,float& value) {
-        return wheel_current_sdo.readFloat(transport,LOCAL_ODRIVE_NODE_ID,endpoint,value);
+        return wheel_sdo.readFloat(transport,LOCAL_ODRIVE_NODE_ID,endpoint,value);
     }
     bool write(uint16_t endpoint,float value) {
-        return wheel_current_sdo.writeFloat(transport,LOCAL_ODRIVE_NODE_ID,endpoint,value);
+        return wheel_sdo.writeFloat(transport,LOCAL_ODRIVE_NODE_ID,endpoint,value);
     }
     bool awaitReady(bool hard_changed) {
         const uint32_t started=millis();
@@ -107,22 +107,18 @@ bool ensureWheelCurrentLimits(int index) {
         Serial.println("Wheel current limits blocked: version not verified.");return false;
     }
     // Check public version before accessing even the stable commit endpoint.
-    if (v.Protocol_Version!=2 || v.Hw_Version_Major!=5 || v.Hw_Version_Minor!=2 ||
-        v.Hw_Version_Variant!=0 || v.Fw_Version_Major!=0 || v.Fw_Version_Minor!=6 ||
-        (v.Fw_Version_Revision!=11 && v.Fw_Version_Revision!=12) || v.Fw_Version_Unreleased) {
+    if (!odrive_sdo::supportedVersion(v)) {
         Serial.println("Wheel current limits blocked: unsupported ODrive firmware/hardware.");return false;
     }
     uint32_t commit=0;
-    wheel_current::Map map;
-    if (!wheel_current_sdo.readU32(io.transport,LOCAL_ODRIVE_NODE_ID,13,commit) ||
-        !wheel_current::supported(v.Protocol_Version,v.Hw_Version_Major,v.Hw_Version_Minor,
-          v.Hw_Version_Variant,v.Fw_Version_Major,v.Fw_Version_Minor,v.Fw_Version_Revision,
-          v.Fw_Version_Unreleased,commit,map)) {
+    odrive_sdo::Endpoints endpoints;
+    if (!wheel_sdo.readU32(io.transport,LOCAL_ODRIVE_NODE_ID,odrive_sdo::COMMIT_ENDPOINT,commit) ||
+        !odrive_sdo::resolveEndpoints(v,commit,endpoints)) {
         Serial.printf("Wheel current limits blocked: unsupported/missing firmware commit 0x%08lx.\n",(unsigned long)commit);
         return false;
     }
     wheel_current::Result result;
-    if (!wheel_current::apply(io,map,result)) {
+    if (!wheel_current::apply(io,endpoints.current,result)) {
         odrives[index]->setVelocity(0.0f,0.0f);
         Serial.printf("Wheel current limits blocked: %s. No motion.\n",result.failure);
         return false;
@@ -139,19 +135,15 @@ bool printWheelCurrentLimits(int index) {
     WheelCurrentSdoIO io{index};
     Get_Version_msg_t v;
     if (io.cancelled() || !odrives[index]->getVersion(v,100) || io.cancelled() ||
-        v.Protocol_Version!=2 || v.Hw_Version_Major!=5 || v.Hw_Version_Minor!=2 ||
-        v.Hw_Version_Variant!=0 || v.Fw_Version_Major!=0 || v.Fw_Version_Minor!=6 ||
-        (v.Fw_Version_Revision!=11 && v.Fw_Version_Revision!=12) || v.Fw_Version_Unreleased) {
+        !odrive_sdo::supportedVersion(v)) {
         Serial.println("Wheel current limits unavailable: version/link not verified.");return false;
     }
-    uint32_t commit=0; wheel_current::Map map;
+    uint32_t commit=0; odrive_sdo::Endpoints endpoints;
     float soft=NAN,hard=NAN;
-    if (!wheel_current_sdo.readU32(io,LOCAL_ODRIVE_NODE_ID,13,commit) ||
-        !wheel_current::supported(v.Protocol_Version,v.Hw_Version_Major,v.Hw_Version_Minor,
-          v.Hw_Version_Variant,v.Fw_Version_Major,v.Fw_Version_Minor,v.Fw_Version_Revision,
-          v.Fw_Version_Unreleased,commit,map) ||
-        !wheel_current_sdo.readFloat(io,LOCAL_ODRIVE_NODE_ID,map.soft,soft) ||
-        !wheel_current_sdo.readFloat(io,LOCAL_ODRIVE_NODE_ID,map.hard,hard)) {
+    if (!wheel_sdo.readU32(io,LOCAL_ODRIVE_NODE_ID,odrive_sdo::COMMIT_ENDPOINT,commit) ||
+        !odrive_sdo::resolveEndpoints(v,commit,endpoints) ||
+        !wheel_sdo.readFloat(io,LOCAL_ODRIVE_NODE_ID,endpoints.current.soft,soft) ||
+        !wheel_sdo.readFloat(io,LOCAL_ODRIVE_NODE_ID,endpoints.current.hard,hard)) {
         Serial.println("Wheel current limits unavailable: fresh endpoint read failed.");return false;
     }
     Serial.printf("Wheel current limits: soft=%.2f A hard=%.2f A; target=%.2f/%.2f A; fw=0.6.%u commit=0x%08lx. Read-only.\n",

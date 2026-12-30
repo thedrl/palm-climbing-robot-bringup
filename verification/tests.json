@@ -2,13 +2,13 @@
   {
     "test": "test_wheel_persistence",
     "returncode": 0,
-    "output": "wheel persistence: 76 checks passed\n",
+    "output": "wheel persistence: 77 checks passed\n",
     "stderr": ""
   },
   {
     "test": "test_wheel_tuning",
     "returncode": 0,
-    "output": "wheel tuning: 101 checks passed\n",
+    "output": "wheel tuning: 107 checks passed\n",
     "stderr": ""
   },
   {
@@ -32,7 +32,7 @@
   {
     "test": "test_roboclaw_packet",
     "returncode": 0,
-    "output": "PASS 13 roboclaw_packet + actuator_safety checks\n",
+    "output": "PASS 21 roboclaw_packet + actuator_safety checks\n",
     "stderr": ""
   },
   {

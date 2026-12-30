@@ -70,6 +70,7 @@ except (ImportError, OSError) as exc:
     print("Make sure it is in the same folder as this GUI file.", file=sys.stderr)
     raise
 
+safety_contract = _load_sibling("safety_contract", "safety_contract.py")
 live = _load_sibling("climber_odrive_live", "odrive_live.py")
 act_live = _load_sibling("climber_actuator_live", "actuator_live.py")
 act_monitor = _load_sibling("climber_actuator_monitor", "actuator_monitor.py")
@@ -80,19 +81,7 @@ controls = _load_sibling("climber_controller_inputs", "controller_inputs.py")
 
 
 
-WHEEL_TUNING_PARAMS: dict[str, tuple[float, float]] = {
-    "vel_gain": (0.05, 2.0),
-    "vel_integrator_gain": (0.0, 15.0),
-    "vel_integrator_limit": (0.1, 3.0),
-    "vel_limit_tolerance": (1.1, 4.0),
-    "vel_ramp_rate": (0.5, 50.0),
-    "spinout_elec": (10.0, 300.0),
-    "spinout_mech": (-300.0, -10.0),
-    "dc_undervoltage": (30.0, 44.0),
-    "dc_overvoltage": (51.0, 57.0),
-    "dc_max_pos_current": (5.0, 60.0),
-    "dc_max_neg_current": (-15.0, -0.01),
-}
+WHEEL_TUNING_PARAMS: dict[str, tuple[float, float]] = safety_contract.WHEEL_TUNING_PARAMS
 
 
 def validate_wheel_tune_param(param: str, text: str) -> tuple[str, float]:
@@ -707,13 +696,13 @@ class ClimberGUI:
             ttk.Label(detail, textvariable=variable, wraplength=280).grid(row=row, column=1, sticky="w", padx=4, pady=2)
         effort = ttk.Frame(act)
         effort.grid(row=5, column=0, sticky="ew", padx=3, pady=3)
-        ttk.Label(effort, text="Manual power (1–60 / 127):").pack(side="left")
-        power_var = tk.StringVar(value="60")
-        ttk.Spinbox(effort, from_=1, to=60, increment=4, textvariable=power_var, width=5).pack(side="left", padx=4)
+        ttk.Label(effort, text=f"Manual power (1–{safety_contract.ACTUATOR_MANUAL_POWER_MAX} / {safety_contract.ACTUATOR_MANUAL_POWER_SCALE}):").pack(side="left")
+        power_var = tk.StringVar(value=str(safety_contract.ACTUATOR_MANUAL_POWER_DEFAULT))
+        ttk.Spinbox(effort, from_=1, to=safety_contract.ACTUATOR_MANUAL_POWER_MAX, increment=4, textvariable=power_var, width=5).pack(side="left", padx=4)
         ttk.Button(effort, text="Apply while stopped", command=lambda u=i, v=power_var: self._set_actuator_power(u, v.get())).pack(side="left")
-        ttk.Label(act, text="Default and maximum: 60 = 47.2%. Apply changes manual power until reboot; current depends on load.\nTarget ceiling: 8.00 A; verify Controller limit A. Above 40 requires fresh readings and a verified limit.", wraplength=500).grid(row=6, column=0, sticky="w", padx=4, pady=3)
+        ttk.Label(act, text=f"Default and maximum: {safety_contract.ACTUATOR_MANUAL_POWER_DEFAULT} = {safety_contract.ACTUATOR_MANUAL_POWER_MAX_PCT_STR}. Apply changes manual power until reboot; current depends on load.\nTarget ceiling: {safety_contract.ACTUATOR_CURRENT_TARGET_A_STR} A; verify Controller limit A. Above 40 requires fresh readings and a verified limit.", wraplength=500).grid(row=6, column=0, sticky="w", padx=4, pady=3)
         ttk.Button(act, text="Read controller settings", command=lambda u=i: self._run(f"u{u} act config")).grid(row=7, column=0, sticky="ew", padx=3, pady=3)
-        ttk.Button(act, text="Apply 8.00 A ceiling while stopped", command=lambda u=i: self._run(f"u{u} act current")).grid(row=8, column=0, sticky="ew", padx=3, pady=3)
+        ttk.Button(act, text=f"Apply {safety_contract.ACTUATOR_CURRENT_TARGET_A_STR} A ceiling while stopped", command=lambda u=i: self._run(f"u{u} act current")).grid(row=8, column=0, sticky="ew", padx=3, pady=3)
         ttk.Button(act, text="Read current / regen limits", command=lambda u=i: self._run(f"u{u} act limits")).grid(row=9, column=0, sticky="ew", padx=3, pady=3)
         ttk.Button(act, text="Read battery voltage limits", command=lambda u=i: self._run(f"u{u} act voltage")).grid(row=10, column=0, sticky="ew", padx=3, pady=3)
 

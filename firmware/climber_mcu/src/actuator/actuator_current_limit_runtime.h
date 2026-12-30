@@ -35,7 +35,7 @@ bool ensureActuatorCurrentCeiling(uint8_t channel){
     actuator_telemetry.invalidate();
     Serial.printf("Actuator M%u blocked: %s. Press Stop.\n",channel,actuator_current_guard.reason());
     if(actuator_current_guard.observed()){
-        Serial.printf("Last limit read: raw=%lu (%.2f A); required 7.95-8.00 A.\n",
+        Serial.printf("Last limit read: raw=%lu (%.2f A); required " SAFETY_ACTUATOR_CURRENT_RANGE_STR ".\n",
             (unsigned long)actuator_current_guard.lastLimit(),actuator_current_guard.lastLimit()/100.0f);
         Serial.printf("Last regen/min field: raw=0x%08lX unsigned=%lu signed=%lld.\n",
             (unsigned long)actuator_current_guard.lastReturnLimit(),

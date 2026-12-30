@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "../wheel/odrive_live_usb.h"
+#include "../safety_contract.h"
 #include "actuator_current_limit.h"
 namespace actuator_live {
 struct Value {
@@ -15,8 +16,8 @@ public:
     bool enabled=true,foreground=false,manual=false,known_idle=false,fault=false;
     bool drain_required=false;
     uint8_t channel=1;
-    static constexpr int DEFAULT_MANUAL_POWER=60;
-    static constexpr int MAX_MANUAL_POWER=60;
+    static constexpr int DEFAULT_MANUAL_POWER=safety_contract::ACTUATOR_MANUAL_POWER_DEFAULT;
+    static constexpr int MAX_MANUAL_POWER=safety_contract::ACTUATOR_MANUAL_POWER_MAX;
     int command_power=0,manual_power=DEFAULT_MANUAL_POWER;
     uint32_t last_command=0,sequence=0;
     Value current,pwm,voltage,limit,error,encoder;
@@ -40,13 +41,13 @@ public:
     const char* raisedPowerCheck(int target,uint32_t now)const {
         if(!enabled || fault)return "Telemetry must be enabled and healthy; press Stop.";
         if(!fresh(voltage,now)||!fresh(current,now)||!fresh(pwm,now)||!fresh(error,now))return "Fresh voltage/current/PWM/status readings required.";
-        if(!fresh(limit,now,30000)||limit.a<=0||limit.a>int32_t(actuator_current::TARGET_RAW))return "Read and verify the RoboClaw current limit (must be at most 8.00 A).";
-        if((uint32_t(error.a)&~uint32_t(0x03000000))!=0)return "RoboClaw reports a fault/warning; inspect diagnostics.";
+        if(!fresh(limit,now,30000)||limit.a<=0||limit.a>int32_t(actuator_current::TARGET_RAW))return "Read and verify the RoboClaw current limit (must be at most " SAFETY_ACTUATOR_CURRENT_TARGET_A_STR " A).";
+        if((uint32_t(error.a)&~safety_contract::ROBOCLAW_WARNING_MASK)!=0)return "RoboClaw reports a fault/warning; inspect diagnostics.";
         if(voltage.a<=0 || int64_t(voltage.a)*target > 120LL*127)return "Requested PWM exceeds the nominal 12 V average-voltage ceiling.";
         return nullptr;
     }
     const char* setManualPower(int target,uint32_t now){
-        if(target<1||target>MAX_MANUAL_POWER)return "Manual power must be 1..60 (maximum 47.2% drive).";
+        if(target<1||target>MAX_MANUAL_POWER)return "Manual power must be " SAFETY_ACTUATOR_MANUAL_POWER_RANGE_STR " (maximum " SAFETY_ACTUATOR_MANUAL_POWER_MAX_PCT_STR " drive).";
         if(!known_idle || manual)return "Stop the actuator before changing drive power.";
         if(target>40){
             if(const char* why=raisedPowerCheck(target,now))return why;

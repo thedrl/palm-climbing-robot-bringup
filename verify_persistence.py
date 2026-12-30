@@ -9,8 +9,15 @@ directory = root / "persistence"
 src_dir = root / "firmware" / "climber_mcu" / "src"
 sys.path.insert(0, str(directory))
 import test_unified_bringup  # noqa: E402
+import generate_safety_contract  # noqa: E402
+
+assert generate_safety_contract.sync_header(check_only=True), (
+    "firmware/climber_mcu/src/safety_contract.h is out of date with safety_contract.json; "
+    "run: python3 generate_safety_contract.py"
+)
 
 canonical_headers = (
+    "wheel/odrive_sdo.h",
     "wheel/wheel_persistence_policy.h",
     "wheel/wheel_persistence_runtime.h",
     "wheel/wheel_tuning_policy.h",
