@@ -13,7 +13,7 @@ python3 build_all.py --upload   # build, then prompt for a unit or all four
 
 With `--upload`, the script asks you to confirm the robot is supported and stationary with motor power off, then lists the successfully built units. It probes and uploads by each unit’s USB serial from `FIRMWARE_MAP.json`, so USB enumeration order cannot select a different board. Bench builds are never offered for upload.
 
-PlatformIO reuses its build cache, so unchanged source files do not need to be compiled again. The images are exported under `units/arm{0..3}/firmware_images/`; per-unit build logs and results are written under `verification/build/`. Opt-in bench images can be added with `--bench`.
+PlatformIO reuses its build cache, so unchanged source files do not need to be compiled again. The images are exported under `dist/` (`dist/bringup_unit{0..3}.bin`); per-unit build logs and results are written under `verification/build/`. Opt-in bench images can be added with `--bench`.
 
 To flash a unit directly, select its USB serial explicitly with `dfu-util` and use that unit's `.pio/build/bringup_unitN/firmware.bin`. Confirm the robot is supported and stationary with motor power off before flashing. Do not use a generic upload command that could select the wrong board.
 
@@ -53,7 +53,7 @@ The `2026-11-19-v19-unified-manual60` build defaults manual actuator power to **
 Firmware revision `2026-11-19-v19-unified` consolidates the four diverged `units/arm0`–`units/arm3` bring-up projects into a single PlatformIO project (`firmware/climber_mcu/`) and adds GUI controls and live fault decoding for the V19 ODrive CAN wheel tuning and 35 A / 50 A current-limit settings.
 
 ### Firmware Unification & Packaging
-- **Single canonical project:** Replaced the four separate `units/arm0`–`units/arm3` source trees with `firmware/climber_mcu/` (`platformio.ini` targeting `espressif32@7.0.0`, normal targets `bringup_unit0`–`bringup_unit3` (default: `bringup_unit0`), opt-in bench envs `bringup_unit0_bench` and `bringup_unit2_bench`). Legacy per-arm sources were moved to `archive/pre-unification-units/`; rollback `.bin` images remain in `units/arm{0..3}/firmware_images/`.
+- **Single canonical project:** Replaced the four separate `units/arm0`–`units/arm3` source trees with `firmware/climber_mcu/` (`platformio.ini` targeting `espressif32@7.0.0`, normal targets `bringup_unit0`–`bringup_unit3` (default: `bringup_unit0`), opt-in bench envs `bringup_unit0_bench` and `bringup_unit2_bench`). Legacy per-arm sources are preserved at git tag `pre-unification-units` and were removed from `HEAD`.
 - **Declarative per-unit config (`firmware/climber_mcu/src/unit_config.h`):** Centralizes genuine hardware differences by `UNIT_ID`:
   - CAN pins: `D9` TX / `D10` RX on Unit 1; `D8` TX / `D9` RX on Units 0, 2, 3.
   - Minimum encoder stroke: `1330` ticks on Unit 2; `1350` ticks on Units 0, 1, 3.
@@ -71,7 +71,7 @@ Firmware revision `2026-11-19-v19-unified` consolidates the four diverged `units
 
 ### GUI CAN Controls & Fault Decoding (`Gui/`)
 - **Live ODrive fault decoding (`Gui/odrive_live.py`):** Added `ERROR_NAMES` and `format_error()` to decode `SPINOUT_DETECTED`, `CURRENT_LIMIT_VIOLATION`, `VELOCITY_LIMIT_VIOLATION`, `DC_BUS_UNDER_VOLTAGE`, `DC_BUS_OVER_VOLTAGE`, and other `ODriveEnums.h` flags alongside the hex error code.
-- **Global & per-unit CAN UI (`Gui/climber_gui5.py`):**
+- **Global & per-unit CAN UI (`Gui/climber_gui.py`):**
   - Expanded the Global **Live ODrive readings** table with **State** and **Status** columns.
   - Added read-only **Read Tuning** (`wheel tune`) and **Read Limits** (`wheel current`) buttons under **Wheels (all units)** with per-unit USB failure isolation in `_run_silent()`.
   - Added a per-unit **CAN Tuning & Limits (35 A / 50 A)** panel on each Unit tab with read buttons, confirmation-gated **Apply Climb Preset (RAM)**, **Save Tuning to Flash**, and **Calibrate Encoder (State 7)** actions (`_confirm_wheel_action()`), plus a range-validated parameter setter (`WHEEL_TUNING_PARAMS` matching `wheel_tuning_policy.h`).
