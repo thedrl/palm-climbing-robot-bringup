@@ -15,7 +15,7 @@ struct ActuatorVoltageIO {
     }
     bool zeroPwm(){return actuator_current_io.zeroPwm();}
     bool writeLimits(const actuator_voltage::Limits&limit){
-        return roboclaw::writeVoltageLimit(makeRoboClawPort(),roboclaw_addr,limit.minimum,limit.maximum,limit.offset,12000);
+        return roboclaw_packet::writeVoltageLimit(makeRoboClawPort(),roboclaw_addr,limit.minimum,limit.maximum,limit.offset,12000);
     }
 } actuator_voltage_io;
 bool reportActuatorVoltageRefusal(){

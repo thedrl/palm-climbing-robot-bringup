@@ -3,13 +3,13 @@
 #include "actuator_safety.h"
 // Read-only, fixed-deadline packet queries. No library retry loop and no writes
 // to motor/current-limit/configuration registers from the telemetry path.
-inline roboclaw::UartPort makeRoboClawPort(bool (*cancelled_fn)(void*) = nullptr) {
-    return roboclaw::UartPort{
-        [](void*) { return RoboSerial.availableForWrite(); },
-        [](void*) { return RoboSerial.available(); },
-        [](void*) { return RoboSerial.read(); },
-        [](void*, const uint8_t* data, size_t len) { return RoboSerial.write(data, len); },
-        [](void*) { return micros(); },
+inline roboclaw_packet::UartPort makeRoboClawPort(bool (*cancelled_fn)(void*) = nullptr) {
+    return roboclaw_packet::UartPort{
+        [](void*) -> int { return RoboSerial.availableForWrite(); },
+        [](void*) -> int { return RoboSerial.available(); },
+        [](void*) -> int { return RoboSerial.read(); },
+        [](void*, const uint8_t* data, size_t len) -> size_t { return RoboSerial.write(data, len); },
+        [](void*) -> uint32_t { return uint32_t(micros()); },
         [](void*) { delayMicroseconds(50); },
         cancelled_fn,
         nullptr,
@@ -34,8 +34,8 @@ struct ActuatorLiveIO {
     }
     bool readOnce(uint8_t cmd,uint8_t count,uint8_t*out)const{
         if(!((cmd==49||cmd==48||cmd==90)&&count==4) && !(cmd==24&&count==2) && !((cmd==135||cmd==136)&&count==8) && !(cmd==59&&count==5) && !(cmd==99&&count==2) && !((cmd==16||cmd==17)&&count==5))return false;
-        roboclaw::Error err;
-        if(!roboclaw::readFixed(makeRoboClawPort(),roboclaw_addr,cmd,count,out,12000,&err)){
+        roboclaw_packet::Error err;
+        if(!roboclaw_packet::readFixed(makeRoboClawPort(),roboclaw_addr,cmd,count,out,12000,&err)){
             return readFailed(cmd,err.received,err.expected,err.reason);
         }
         return true;

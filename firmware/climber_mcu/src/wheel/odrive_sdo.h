@@ -7,33 +7,36 @@ namespace odrive_sdo {
 
 constexpr uint16_t COMMIT_ENDPOINT = 13;
 
+// CurrentMap/TuningMap must stay plain C++11 aggregates (no default member
+// initializers): ESP32 PlatformIO builds with GCC 8 / -std=gnu++11 and the
+// release tables below are brace-initialized. Value-initialize with `= {}`.
 struct CurrentMap {
-    uint16_t soft = 0;
-    uint16_t hard = 0;
+    uint16_t soft;
+    uint16_t hard;
 };
 
 struct TuningMap {
-    uint16_t vel_gain = 0;
-    uint16_t vel_integrator_gain = 0;
-    uint16_t vel_integrator_limit = 0;
-    uint16_t vel_limit_tolerance = 0;
-    uint16_t vel_ramp_rate = 0;
-    uint16_t spinout_mech_thresh = 0;
-    uint16_t spinout_elec_thresh = 0;
-    uint16_t dc_undervoltage = 0;
-    uint16_t dc_overvoltage = 0;
-    uint16_t dc_max_pos_current = 0;
-    uint16_t dc_max_neg_current = 0;
-    uint16_t brake_resistor_enable = 0;
-    uint16_t comm_offset_valid = 0;
-    uint16_t rs485_status = 0;
+    uint16_t vel_gain;
+    uint16_t vel_integrator_gain;
+    uint16_t vel_integrator_limit;
+    uint16_t vel_limit_tolerance;
+    uint16_t vel_ramp_rate;
+    uint16_t spinout_mech_thresh;
+    uint16_t spinout_elec_thresh;
+    uint16_t dc_undervoltage;
+    uint16_t dc_overvoltage;
+    uint16_t dc_max_pos_current;
+    uint16_t dc_max_neg_current;
+    uint16_t brake_resistor_enable;
+    uint16_t comm_offset_valid;
+    uint16_t rs485_status;
 };
 
 struct Endpoints {
     uint8_t revision = 0;
-    CurrentMap current;
+    CurrentMap current = {};
     uint16_t startup_first = 0;
-    TuningMap tuning;
+    TuningMap tuning = {};
 };
 
 inline bool supportedVersion(uint8_t protocol, uint8_t hw_major, uint8_t hw_minor,

@@ -38,6 +38,8 @@ inline bool lookupParam(const char* name, const Map& map,
         {"dc_max_pos_current", &Map::dc_max_pos_current},
         {"dc_max_neg_current", &Map::dc_max_neg_current},
     };
+    static_assert(sizeof(FIELDS) / sizeof(FIELDS[0]) == safety_contract::WHEEL_TUNING_BOUND_COUNT,
+                  "wheel_tuning::FIELDS out of sync with safety_contract::WHEEL_TUNING_BOUNDS");
     for (const auto& entry : FIELDS) {
         if (strcmp(name, entry.name) == 0) {
             const uint16_t ep = map.*(entry.field);

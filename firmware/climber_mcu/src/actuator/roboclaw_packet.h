@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-namespace roboclaw {
+namespace roboclaw_packet {
 
 // Hardware-agnostic UART framing seam.
 // ESP32 firmware wires this to RoboSerial + micros() + Serial cancellation.
@@ -75,4 +75,4 @@ bool writeVoltageLimit(const UartPort& port, uint8_t address,
                        uint16_t minimum_raw, uint16_t maximum_raw,
                        uint8_t offset, uint32_t timeout_us = 12000);
 
-}  // namespace roboclaw
+}  // namespace roboclaw_packet

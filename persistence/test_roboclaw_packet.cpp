@@ -25,10 +25,10 @@ struct FakeUart {
     bool send_version = false;
 
     void enqueueCrcReply(uint8_t addr, uint8_t cmd, const std::vector<uint8_t>& payload) {
-        uint16_t crc = roboclaw::crcByte(roboclaw::crcByte(0, addr), cmd);
+        uint16_t crc = roboclaw_packet::crcByte(roboclaw_packet::crcByte(0, addr), cmd);
         for (uint8_t b : payload) {
             rx.push_back(b);
-            crc = roboclaw::crcByte(crc, b);
+            crc = roboclaw_packet::crcByte(crc, b);
         }
         if (corrupt_crc) crc ^= 1;
         rx.push_back(uint8_t(crc >> 8));
@@ -37,8 +37,8 @@ struct FakeUart {
         }
     }
 
-    roboclaw::UartPort port() {
-        return roboclaw::UartPort{
+    roboclaw_packet::UartPort port() {
+        return roboclaw_packet::UartPort{
             [](void* ctx) { return static_cast<FakeUart*>(ctx)->tx_room; },
             [](void* ctx) { return int(static_cast<FakeUart*>(ctx)->rx.size()); },
             [](void* ctx) {
@@ -86,11 +86,11 @@ int main() {
     // 1. CRC-16 self-consistency + golden CRC-16/XMODEM vector ("123456789" -> 0x31C3)
     {
         const uint8_t vec[] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
-        assert(roboclaw::crc16(vec, sizeof(vec)) == 0x31C3);
+        assert(roboclaw_packet::crc16(vec, sizeof(vec)) == 0x31C3);
         const uint8_t sample[] = {0x80, 0x5E, 0xE2, 0x2E, 0xAB, 0x7A};
         uint16_t step = 0;
-        for (uint8_t b : sample) step = roboclaw::crcByte(step, b);
-        assert(step == roboclaw::crc16(sample, sizeof(sample)));
+        for (uint8_t b : sample) step = roboclaw_packet::crcByte(step, b);
+        assert(step == roboclaw_packet::crc16(sample, sizeof(sample)));
         ++checks;
     }
 
@@ -100,8 +100,8 @@ int main() {
         uart.rx.push_back(0xAA);
         uart.rx.push_back(0xBB);
         uint8_t out[4] = {};
-        roboclaw::Error err;
-        assert(roboclaw::readFixed(uart.port(), 0x80, 48, 4, out, 12000, &err));
+        roboclaw_packet::Error err;
+        assert(roboclaw_packet::readFixed(uart.port(), 0x80, 48, 4, out, 12000, &err));
         assert(out[0] == 0x01 && out[1] == 0x02 && out[2] == 0x03 && out[3] == 0x04);
         ++checks;
     }
@@ -111,8 +111,8 @@ int main() {
         FakeUart uart;
         for (int i = 0; i < 65; ++i) uart.rx.push_back(0x55);
         uint8_t out[4] = {};
-        roboclaw::Error err;
-        assert(!roboclaw::readFixed(uart.port(), 0x80, 48, 4, out, 12000, &err));
+        roboclaw_packet::Error err;
+        assert(!roboclaw_packet::readFixed(uart.port(), 0x80, 48, 4, out, 12000, &err));
         assert(strcmp(err.reason, "stale RX backlog") == 0);
         assert(uart.writes.empty());
         ++checks;
@@ -123,8 +123,8 @@ int main() {
         FakeUart uart;
         uart.corrupt_crc = true;
         uint8_t out[4] = {};
-        roboclaw::Error err;
-        assert(!roboclaw::readFixed(uart.port(), 0x80, 48, 4, out, 12000, &err));
+        roboclaw_packet::Error err;
+        assert(!roboclaw_packet::readFixed(uart.port(), 0x80, 48, 4, out, 12000, &err));
         assert(strcmp(err.reason, "CRC mismatch") == 0);
         ++checks;
     }
@@ -134,15 +134,15 @@ int main() {
         FakeUart uart12;
         uart12.silent = true;
         uint8_t out[4] = {};
-        roboclaw::Error err;
-        assert(!roboclaw::readFixed(uart12.port(), 0x80, 48, 4, out, 12000, &err));
+        roboclaw_packet::Error err;
+        assert(!roboclaw_packet::readFixed(uart12.port(), 0x80, 48, 4, out, 12000, &err));
         assert(uart12.now_us == 12000);
         assert(strcmp(err.reason, "timeout") == 0);
         ++checks;
 
         FakeUart uart30;
         uart30.silent = true;
-        assert(!roboclaw::readFixed(uart30.port(), 0x80, 48, 4, out, 30000, &err));
+        assert(!roboclaw_packet::readFixed(uart30.port(), 0x80, 48, 4, out, 30000, &err));
         assert(uart30.now_us == 30000);
         assert(strcmp(err.reason, "timeout") == 0);
         ++checks;
@@ -153,8 +153,8 @@ int main() {
         FakeUart uart;
         uart.cancelled = true;
         uint8_t out[4] = {};
-        roboclaw::Error err;
-        assert(!roboclaw::readFixed(uart.port(), 0x80, 48, 4, out, 12000, &err));
+        roboclaw_packet::Error err;
+        assert(!roboclaw_packet::readFixed(uart.port(), 0x80, 48, 4, out, 12000, &err));
         assert(strcmp(err.reason, "cancelled") == 0);
         assert(uart.writes.empty());
         ++checks;
@@ -162,7 +162,7 @@ int main() {
         FakeUart mid;
         mid.silent = true;
         mid.cancel_after_waits = 3;
-        assert(!roboclaw::readFixed(mid.port(), 0x80, 48, 4, out, 12000, &err));
+        assert(!roboclaw_packet::readFixed(mid.port(), 0x80, 48, 4, out, 12000, &err));
         assert(strcmp(err.reason, "cancelled") == 0);
         assert(mid.writes.size() == 1);
         assert(mid.waits == 3);
@@ -174,14 +174,14 @@ int main() {
         FakeUart uart;
         uart.send_version = true;
         char text[49] = {};
-        assert(roboclaw::readCString(uart.port(), 0x80, 21, text, sizeof(text), 50000));
+        assert(roboclaw_packet::readCString(uart.port(), 0x80, 21, text, sizeof(text), 50000));
         assert(strcmp(text, "USB Roboclaw 2x7A v4.4.8") == 0);
         ++checks;
 
         FakeUart silent;
         silent.silent = true;
-        roboclaw::Error err;
-        assert(!roboclaw::readCString(silent.port(), 0x80, 21, text, sizeof(text), 50000, &err));
+        roboclaw_packet::Error err;
+        assert(!roboclaw_packet::readCString(silent.port(), 0x80, 21, text, sizeof(text), 50000, &err));
         assert(silent.now_us == 50000);
         assert(strcmp(err.reason, "timeout") == 0);
         ++checks;
@@ -189,14 +189,14 @@ int main() {
         FakeUart bad_crc;
         bad_crc.send_version = true;
         bad_crc.corrupt_crc = true;
-        assert(!roboclaw::readCString(bad_crc.port(), 0x80, 21, text, sizeof(text), 50000, &err));
+        assert(!roboclaw_packet::readCString(bad_crc.port(), 0x80, 21, text, sizeof(text), 50000, &err));
         assert(strcmp(err.reason, "CRC mismatch") == 0);
         ++checks;
 
         FakeUart trunc;
         trunc.send_version = true;
         trunc.truncate = true;
-        assert(!roboclaw::readCString(trunc.port(), 0x80, 21, text, sizeof(text), 50000, &err));
+        assert(!roboclaw_packet::readCString(trunc.port(), 0x80, 21, text, sizeof(text), 50000, &err));
         assert(strcmp(err.reason, "timeout") == 0);
         ++checks;
     }
@@ -204,23 +204,23 @@ int main() {
     // 8. writeAck handles TX full, partial write, and ACK timeout
     {
         const uint8_t payload[2] = {0x01, 0x02};
-        roboclaw::Error err;
+        roboclaw_packet::Error err;
 
         FakeUart full;
         full.tx_room = 1;
-        assert(!roboclaw::writeAck(full.port(), 0x80, 57, payload, sizeof(payload), 12000, &err));
+        assert(!roboclaw_packet::writeAck(full.port(), 0x80, 57, payload, sizeof(payload), 12000, &err));
         assert(strcmp(err.reason, "TX full") == 0);
         ++checks;
 
         FakeUart partial;
         partial.partial_write = true;
-        assert(!roboclaw::writeAck(partial.port(), 0x80, 57, payload, sizeof(payload), 12000, &err));
+        assert(!roboclaw_packet::writeAck(partial.port(), 0x80, 57, payload, sizeof(payload), 12000, &err));
         assert(strcmp(err.reason, "write incomplete") == 0);
         ++checks;
 
         FakeUart timeout;
         timeout.silent = true;
-        assert(!roboclaw::writeAck(timeout.port(), 0x80, 57, payload, sizeof(payload), 12000, &err));
+        assert(!roboclaw_packet::writeAck(timeout.port(), 0x80, 57, payload, sizeof(payload), 12000, &err));
         assert(timeout.now_us == 12000);
         assert(strcmp(err.reason, "ACK timeout") == 0);
         ++checks;
@@ -229,11 +229,11 @@ int main() {
     // 9. writeCurrentLimit allowlist + raw regen word preserved + ACK check
     {
         FakeUart uart;
-        assert(!roboclaw::writeCurrentLimit(uart.port(), 0x80, 3, actuator_current::TARGET_RAW, 0));
-        assert(!roboclaw::writeCurrentLimit(uart.port(), 0x80, 1, actuator_current::TARGET_RAW - 1, 0));
+        assert(!roboclaw_packet::writeCurrentLimit(uart.port(), 0x80, 3, actuator_current::TARGET_RAW, 0));
+        assert(!roboclaw_packet::writeCurrentLimit(uart.port(), 0x80, 1, actuator_current::TARGET_RAW - 1, 0));
         assert(uart.writes.empty());
         const uint32_t regen = 0xDEADBEEFU;
-        assert(roboclaw::writeCurrentLimit(uart.port(), 0x80, 1, actuator_current::TARGET_RAW, regen));
+        assert(roboclaw_packet::writeCurrentLimit(uart.port(), 0x80, 1, actuator_current::TARGET_RAW, regen));
         assert(uart.writes.size() == 1 && uart.writes[0].size() == 12);
         assert(uart.writes[0][1] == 133);
         assert(uart.writes[0][6] == 0xDE && uart.writes[0][7] == 0xAD &&
@@ -242,24 +242,24 @@ int main() {
 
         FakeUart bad;
         bad.bad_ack = true;
-        assert(!roboclaw::writeCurrentLimit(bad.port(), 0x80, 2, actuator_current::TARGET_RAW, regen));
+        assert(!roboclaw_packet::writeCurrentLimit(bad.port(), 0x80, 2, actuator_current::TARGET_RAW, regen));
         ++checks;
     }
 
     // 10. writeVoltageLimit allowlist + packet layout + bad ACK
     {
         FakeUart uart;
-        assert(!roboclaw::writeVoltageLimit(uart.port(), 0x80, 60, actuator_voltage::TARGET_MAX_RAW + 1, 20));
-        assert(!roboclaw::writeVoltageLimit(uart.port(), 0x80, actuator_voltage::TARGET_MAX_RAW, actuator_voltage::TARGET_MAX_RAW, 20));
+        assert(!roboclaw_packet::writeVoltageLimit(uart.port(), 0x80, 60, actuator_voltage::TARGET_MAX_RAW + 1, 20));
+        assert(!roboclaw_packet::writeVoltageLimit(uart.port(), 0x80, actuator_voltage::TARGET_MAX_RAW, actuator_voltage::TARGET_MAX_RAW, 20));
         assert(uart.writes.empty());
-        assert(roboclaw::writeVoltageLimit(uart.port(), 0x80, 59, actuator_voltage::TARGET_MAX_RAW, 20));
+        assert(roboclaw_packet::writeVoltageLimit(uart.port(), 0x80, 59, actuator_voltage::TARGET_MAX_RAW, 20));
         assert(uart.writes.size() == 1 && uart.writes[0].size() == 9);
         assert(uart.writes[0][1] == 57 && uart.writes[0][6] == 20);
         ++checks;
 
         FakeUart bad;
         bad.bad_ack = true;
-        assert(!roboclaw::writeVoltageLimit(bad.port(), 0x80, 59, actuator_voltage::TARGET_MAX_RAW, 20));
+        assert(!roboclaw_packet::writeVoltageLimit(bad.port(), 0x80, 59, actuator_voltage::TARGET_MAX_RAW, 20));
         ++checks;
     }
 

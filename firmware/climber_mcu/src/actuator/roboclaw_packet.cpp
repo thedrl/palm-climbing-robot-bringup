@@ -5,7 +5,7 @@
 #include "actuator_current_limit.h"
 #include "actuator_voltage_limit.h"
 
-namespace roboclaw {
+namespace roboclaw_packet {
 
 namespace {
 
@@ -111,10 +111,10 @@ bool readCString(const UartPort& port, uint8_t address, uint8_t cmd,
         setError(err, "invalid buffer", 0, 0);
         return false;
     }
-    const uint32_t began = port.now_us(port.ctx);
     if (!sendRawRequest(port, address, cmd, uint8_t(max_len + 2), err)) {
         return false;
     }
+    const uint32_t began = port.now_us(port.ctx);
     uint8_t response[kMaxCString + 2] = {};
     size_t received = 0;
     size_t end = 0;
@@ -238,4 +238,4 @@ bool writeVoltageLimit(const UartPort& port, uint8_t address,
     return writeAck(port, address, 57, payload, sizeof(payload), timeout_us);
 }
 
-}  // namespace roboclaw
+}  // namespace roboclaw_packet

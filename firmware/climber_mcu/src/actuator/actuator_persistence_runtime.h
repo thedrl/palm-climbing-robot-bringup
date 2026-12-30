@@ -18,7 +18,7 @@ struct IO {
     bool cancelled()const{return Serial.available()>0||!Serial;}
     uint32_t nowMs()const{return millis();}
     void waitMs(uint32_t ms){pumpCanOnce();delay(ms);}
-    static roboclaw::UartPort port(){
+    static roboclaw_packet::UartPort port(){
         return makeRoboClawPort([](void*){return Serial.available()>0||!Serial;});
     }
     // This separate allowlist permits only the snapshot/idle reads needed by
@@ -26,10 +26,10 @@ struct IO {
     bool read(uint8_t cmd,uint8_t count,uint8_t*out){
         if(!((cmd==135||cmd==136)&&count==8)&&!((cmd==59||cmd==75)&&count==5)&&
            !(cmd==99&&count==2)&&!(cmd==15&&count==1)&&!((cmd==48||cmd==49||cmd==90)&&count==4))return false;
-        return roboclaw::readFixed(port(),roboclaw_addr,cmd,count,out,30000);
+        return roboclaw_packet::readFixed(port(),roboclaw_addr,cmd,count,out,30000);
     }
     bool readVersion(char(&text)[49]){
-        return roboclaw::readCString(port(),roboclaw_addr,21,text,sizeof(text),50000);
+        return roboclaw_packet::readCString(port(),roboclaw_addr,21,text,sizeof(text),50000);
     }
     bool capture(actuator_persistence::Snapshot&s){
         return readVersion(s.version)&&read(135,8,s.current)&&read(136,8,s.current+8)&&
@@ -45,8 +45,8 @@ struct IO {
     }
     actuator_persistence::SendResult saveOnce(){
         using namespace actuator_persistence;
-        const roboclaw::UartPort p=port();
-        if(cancelled()||nvm_attempted||!roboclaw::drainRx(p)||RoboSerial.availableForWrite()<8)return SendResult::NOT_SENT;
+        const roboclaw_packet::UartPort p=port();
+        if(cancelled()||nvm_attempted||!roboclaw_packet::drainRx(p)||RoboSerial.availableForWrite()<8)return SendResult::NOT_SENT;
         uint8_t packet[8];savePacket(roboclaw_addr,packet);
         if(cancelled())return SendResult::NOT_SENT;
         nvm_attempted=true; // latch BEFORE the irreversible write; no retry on ambiguity.

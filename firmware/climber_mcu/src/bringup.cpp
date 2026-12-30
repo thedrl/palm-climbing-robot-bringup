@@ -1512,7 +1512,7 @@ bool probeRoboClawAddress(uint8_t address) {
 }
 
 uint16_t roboclawCrcUpdate(uint16_t crc, uint8_t data) {
-    return roboclaw::crcByte(crc, data);
+    return roboclaw_packet::crcByte(crc, data);
 }
 
 bool roboclawWritePacketAck(uint8_t command, const uint8_t* data, uint8_t data_len) {

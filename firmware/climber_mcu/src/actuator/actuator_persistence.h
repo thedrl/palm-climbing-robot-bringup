@@ -11,7 +11,7 @@ struct Snapshot {
 };
 inline uint32_t be32(const uint8_t*p){return uint32_t(p[0])<<24|uint32_t(p[1])<<16|uint32_t(p[2])<<8|p[3];}
 inline uint16_t crcByte(uint16_t crc,uint8_t b){
-    return roboclaw::crcByte(crc,b);
+    return roboclaw_packet::crcByte(crc,b);
 }
 inline void savePacket(uint8_t address,uint8_t(&packet)[8]){
     packet[0]=address;packet[1]=94;packet[2]=0xE2;packet[3]=0x2E;packet[4]=0xAB;packet[5]=0x7A;

@@ -43,13 +43,13 @@ struct Uart {
     }
 } RoboSerial;
 #include "roboclaw_packet.h"
-inline roboclaw::UartPort makeRoboClawPort(bool (*cancelled_fn)(void*) = nullptr) {
-    return roboclaw::UartPort{
-        [](void*) { return RoboSerial.availableForWrite(); },
-        [](void*) { return RoboSerial.available(); },
-        [](void*) { return RoboSerial.read(); },
-        [](void*, const uint8_t* data, size_t len) { return RoboSerial.write(data, len); },
-        [](void*) { return micros(); },
+inline roboclaw_packet::UartPort makeRoboClawPort(bool (*cancelled_fn)(void*) = nullptr) {
+    return roboclaw_packet::UartPort{
+        [](void*) -> int { return RoboSerial.availableForWrite(); },
+        [](void*) -> int { return RoboSerial.available(); },
+        [](void*) -> int { return RoboSerial.read(); },
+        [](void*, const uint8_t* data, size_t len) -> size_t { return RoboSerial.write(data, len); },
+        [](void*) -> uint32_t { return uint32_t(micros()); },
         [](void*) { delayMicroseconds(50); },
         cancelled_fn,
         nullptr,

@@ -1,4 +1,5 @@
 #pragma once
+#include "../safety_contract.h"
 #include "roboclaw_packet.h"
 // Controller settings are changed only by this guarded motion preparation,
 // never by the background telemetry poller. No NVM save or restart is sent.
@@ -20,7 +21,7 @@ struct ActuatorCurrentIO {
     bool writeLimit(uint8_t channel,uint32_t value,uint32_t return_limit){
         // The legacy library's two-argument setter writes zero as the second
         // field. Send the preserved pair explicitly; ACK alone grants no motion.
-        return roboclaw::writeCurrentLimit(makeRoboClawPort(),roboclaw_addr,channel,value,return_limit,12000);
+        return roboclaw_packet::writeCurrentLimit(makeRoboClawPort(),roboclaw_addr,channel,value,return_limit,12000);
     }
 } actuator_current_io;
 
