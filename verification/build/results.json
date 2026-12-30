@@ -3,68 +3,102 @@
     "unit": 0,
     "env": "bringup_unit0",
     "returncode": 0,
-    "seconds": 16.75,
+    "seconds": 15.44,
     "command": [
-      "/home/kona/.platformio/penv/bin/platformio",
+      "/usr/bin/platformio",
       "run",
       "-c",
       "platformio.ini",
       "-e",
       "bringup_unit0"
     ],
-    "image": "units/arm0/firmware_images/bringup_unit0_v19_unified.bin",
-    "image_bytes": 447280,
-    "sha256": "e287881769d5cd794baf9644413e5f0089ea72373283953e6bec31c762bebf15"
+    "image": "dist/bringup_unit0.bin",
+    "image_bytes": 448336,
+    "sha256": "34f5216701af8e89a12ead4b3e8d3d58c49a146de7e4cd5ad8685f3625274f59"
   },
   {
     "unit": 1,
     "env": "bringup_unit1",
     "returncode": 0,
-    "seconds": 14.1,
+    "seconds": 15.34,
     "command": [
-      "/home/kona/.platformio/penv/bin/platformio",
+      "/usr/bin/platformio",
       "run",
       "-c",
       "platformio.ini",
       "-e",
       "bringup_unit1"
     ],
-    "image": "units/arm1/firmware_images/bringup_unit1_v19_unified.bin",
-    "image_bytes": 447008,
-    "sha256": "8574a5f8f4684bda821c3bf9e0bf0cdf031c1048feda9c36916c5ba620c40ede"
+    "image": "dist/bringup_unit1.bin",
+    "image_bytes": 448064,
+    "sha256": "383100e19b8e7c06ec3d0988cf375209e5497a6693b394b5ca1f595e15c0262b"
   },
   {
     "unit": 2,
     "env": "bringup_unit2",
     "returncode": 0,
-    "seconds": 14.3,
+    "seconds": 15.88,
     "command": [
-      "/home/kona/.platformio/penv/bin/platformio",
+      "/usr/bin/platformio",
       "run",
       "-c",
       "platformio.ini",
       "-e",
       "bringup_unit2"
     ],
-    "image": "units/arm2/firmware_images/bringup_unit2_v19_unified.bin",
-    "image_bytes": 446608,
-    "sha256": "14ee14103d53cbeb0cc1339bc698a7d329cc379aed97a5ef202da97d921ddd35"
+    "image": "dist/bringup_unit2.bin",
+    "image_bytes": 447680,
+    "sha256": "89c89f6ac2d0dbf6b4ad54d0c6a672a94b0bdbb32f27238678e2121751e476d3"
   },
   {
     "unit": 3,
     "env": "bringup_unit3",
     "returncode": 0,
-    "seconds": 18.68,
+    "seconds": 13.77,
     "command": [
-      "/home/kona/.platformio/penv/bin/platformio",
+      "/usr/bin/platformio",
       "run",
       "-c",
       "platformio.ini",
       "-e",
       "bringup_unit3"
     ],
-    "image": "units/arm3/firmware_images/bringup_unit3_v19_unified.bin",
-    "image_bytes": 446608,
-    "sha256": "765d866eca367851f7458cb2126441dc5115f4d7806078ed689ce4410ce4c5e6"
+    "image": "dist/bringup_unit3.bin",
+    "image_bytes": 447680,
+    "sha256": "72c0d6a610c3e4c346820ac155c11d70bbbdbddf46ff8504734014328ea182af"
+  },
+  {
+    "unit": 0,
+    "env": "bringup_unit0_bench",
+    "returncode": 0,
+    "seconds": 15.05,
+    "command": [
+      "/usr/bin/platformio",
+      "run",
+      "-c",
+      "platformio.ini",
+      "-e",
+      "bringup_unit0_bench"
+    ],
+    "image": "dist/bringup_unit0_bench.bin",
+    "image_bytes": 473744,
+    "sha256": "d4ec975237d40e5b8a877c18b1fdaad977f5d9dc6976d189a007cbef92409720"
+  },
+  {
+    "unit": 2,
+    "env": "bringup_unit2_bench",
+    "returncode": 0,
+    "seconds": 16.21,
+    "command": [
+      "/usr/bin/platformio",
+      "run",
+      "-c",
+      "platformio.ini",
+      "-e",
+      "bringup_unit2_bench"
+    ],
+    "image": "dist/bringup_unit2_bench.bin",
+    "image_bytes": 468512,
+    "sha256": "9b81e256853709526e94106d36e21fff91e269946b80f75341aaf4595d15ba1e"
   }
 ]

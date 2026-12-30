@@ -2,34 +2,25 @@ import argparse
 import hashlib
 import json
 import os
-import re
 from pathlib import Path
 import shutil
 import subprocess
 import time
 
 
-def resolve_platformio() -> tuple[str, Path | None]:
-    """Locate the PlatformIO CLI executable and matching core directory."""
+def resolve_platformio() -> str:
+    """Locate the PlatformIO CLI executable."""
     candidates: list[Path] = []
     if env_bin := os.environ.get("PLATFORMIO_BIN"):
         candidates.append(Path(env_bin))
     if which_bin := shutil.which("platformio"):
         candidates.append(Path(which_bin))
+    candidates.append(Path(__file__).resolve().parent / ".venv" / "bin" / "platformio")
     candidates.append(Path.home() / ".platformio" / "penv" / "bin" / "platformio")
-    candidates.append(Path("/home/frc-orin/.platformio/penv/bin/platformio"))
 
     for candidate in candidates:
         if candidate.is_file():
-            resolved = candidate
-            core_dir: Path | None = None
-            if (
-                len(resolved.parts) >= 4
-                and resolved.parent.name == "bin"
-                and resolved.parent.parent.name == "penv"
-            ):
-                core_dir = resolved.parent.parent.parent
-            return str(resolved), core_dir
+            return str(candidate)
     raise FileNotFoundError("Could not locate platformio executable")
 
 
@@ -166,17 +157,18 @@ def main() -> int:
     out = root / "verification" / "build"
     out.mkdir(parents=True, exist_ok=True)
 
-    pio_bin, inferred_core = resolve_platformio()
+    pio_bin = resolve_platformio()
     env_vars = dict(os.environ)
     env_vars.setdefault("PLATFORMIO_SETTING_ENABLE_TELEMETRY", "No")
     env_vars.setdefault("PLATFORMIO_SETTING_CHECK_PLATFORMIO_INTERVAL", "30")
 
+    dist_dir = root / "dist"
     targets: list[tuple[int, str, Path, Path]] = [
         (
             unit,
             f"bringup_unit{unit}",
             out / f"arm{unit}.log",
-            root / "units" / f"arm{unit}" / "firmware_images" / f"bringup_unit{unit}_v19_unified.bin",
+            dist_dir / f"bringup_unit{unit}.bin",
         )
         for unit in range(4)
     ]
@@ -188,7 +180,7 @@ def main() -> int:
                     unit,
                     env_name,
                     out / f"arm{unit}_bench.log",
-                    root / "units" / f"arm{unit}" / "firmware_images" / f"{env_name}_v19_unified.bin",
+                    dist_dir / f"{env_name}.bin",
                 )
             )
 

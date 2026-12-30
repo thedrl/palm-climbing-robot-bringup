@@ -14,6 +14,9 @@ persistence/test_roboclaw_packet
 persistence/test_wheel_persistence
 persistence/test_wheel_tuning
 
+# Exported firmware images (rebuilt by build_all.py)
+dist/
+
 # Large runtime session logs & verbose build logs
 logs/
 verification/build/*.log

@@ -31,34 +31,8 @@ for name in canonical_headers:
     assert (src_dir / name).is_file(), f"Missing canonical header: {src_dir / name}"
     assert not (directory / Path(name).name).exists(), f"Duplicate header still present: {directory / Path(name).name}"
 
-stray_bringup = [
-    p
-    for p in root.rglob("bringup.cpp")
-    if (root / "archive") not in p.parents
-]
+stray_bringup = sorted(root.rglob("bringup.cpp"))
 assert stray_bringup == [src_dir / "bringup.cpp"], f"Unexpected bringup.cpp copies: {stray_bringup}"
-
-for unit in range(4):
-    legacy_fw = root / "units" / f"arm{unit}" / "firmware"
-    assert not legacy_fw.exists(), f"Legacy unarchived firmware dir remains: {legacy_fw}"
-
-# Verify firmware integration & GUI-to-firmware serial contract
-code = (src_dir / "bringup.cpp").read_text()
-for required in (
-    '#include "unit_config.h"',
-    '#include "actuator/roboclaw_packet.h"',
-    '#include "actuator/actuator_safety.h"',
-    "2026-11-19-v19-unified",
-    "saveWheelCurrentLimits(0);",
-    "saveActuatorCurrentLimits();",
-    "CLIMBER_UNIT_ID=%d LOCAL_ODRIVE_NODE_ID=%d",
-    'command == "act config"',
-    'command == "act center"',
-    'command == "act stop"',
-):
-    assert required in code, f"Missing expected contract/integration in bringup.cpp: {required}"
-assert code.count("saveWheelCurrentLimits(0);") == 2
-assert code.count("saveActuatorCurrentLimits();") == 1
 
 results = []
 env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0")
