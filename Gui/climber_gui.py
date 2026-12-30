@@ -71,6 +71,7 @@ except (ImportError, OSError) as exc:
     raise
 
 safety_contract = _load_sibling("safety_contract", "safety_contract.py")
+telemetry_store = _load_sibling("telemetry_store", "telemetry_store.py")
 live = _load_sibling("climber_odrive_live", "odrive_live.py")
 act_live = _load_sibling("climber_actuator_live", "actuator_live.py")
 act_monitor = _load_sibling("climber_actuator_monitor", "actuator_monitor.py")
@@ -700,7 +701,12 @@ class ClimberGUI:
         power_var = tk.StringVar(value=str(safety_contract.ACTUATOR_MANUAL_POWER_DEFAULT))
         ttk.Spinbox(effort, from_=1, to=safety_contract.ACTUATOR_MANUAL_POWER_MAX, increment=4, textvariable=power_var, width=5).pack(side="left", padx=4)
         ttk.Button(effort, text="Apply while stopped", command=lambda u=i, v=power_var: self._set_actuator_power(u, v.get())).pack(side="left")
-        ttk.Label(act, text=f"Default and maximum: {safety_contract.ACTUATOR_MANUAL_POWER_DEFAULT} = {safety_contract.ACTUATOR_MANUAL_POWER_MAX_PCT_STR}. Apply changes manual power until reboot; current depends on load.\nTarget ceiling: {safety_contract.ACTUATOR_CURRENT_TARGET_A_STR} A; verify Controller limit A. Above 40 requires fresh readings and a verified limit.", wraplength=500).grid(row=6, column=0, sticky="w", padx=4, pady=3)
+        if safety_contract.ACTUATOR_MANUAL_POWER_DEFAULT == safety_contract.ACTUATOR_MANUAL_POWER_MAX:
+            power_summary = f"Default and maximum: {safety_contract.ACTUATOR_MANUAL_POWER_DEFAULT} = {safety_contract.ACTUATOR_MANUAL_POWER_MAX_PCT_STR}."
+        else:
+            power_summary = (f"Default: {safety_contract.ACTUATOR_MANUAL_POWER_DEFAULT} ({safety_contract.ACTUATOR_MANUAL_POWER_DEFAULT_PCT_STR}); "
+                             f"maximum: {safety_contract.ACTUATOR_MANUAL_POWER_MAX} ({safety_contract.ACTUATOR_MANUAL_POWER_MAX_PCT_STR}).")
+        ttk.Label(act, text=f"{power_summary} Apply changes manual power until reboot; current depends on load.\nTarget ceiling: {safety_contract.ACTUATOR_CURRENT_TARGET_A_STR} A; verify Controller limit A. Above 40 requires fresh readings and a verified limit.", wraplength=500).grid(row=6, column=0, sticky="w", padx=4, pady=3)
         ttk.Button(act, text="Read controller settings", command=lambda u=i: self._run(f"u{u} act config")).grid(row=7, column=0, sticky="ew", padx=3, pady=3)
         ttk.Button(act, text=f"Apply {safety_contract.ACTUATOR_CURRENT_TARGET_A_STR} A ceiling while stopped", command=lambda u=i: self._run(f"u{u} act current")).grid(row=8, column=0, sticky="ew", padx=3, pady=3)
         ttk.Button(act, text="Read current / regen limits", command=lambda u=i: self._run(f"u{u} act limits")).grid(row=9, column=0, sticky="ew", padx=3, pady=3)

@@ -1,8 +1,8 @@
 """Strict, read-only RoboClaw snapshot display. Never opens ports or sends commands."""
 from dataclasses import dataclass, replace
-import math,threading,time
+import math,time
 import safety_contract
-STALE_SECONDS=.6
+from telemetry_store import FragmentedTelemetryStore, STALE_SECONDS
 STATES={0:'Waiting',1:'Idle',2:'Moving',3:'Paused · press Stop for idle readings',4:'Read fault · press Stop',5:'Stop NOT confirmed'}
 @dataclass(frozen=True)
 class Sample:
@@ -45,37 +45,16 @@ def parse_sample(text,unit,now):
                       encoder_status=encoder_status,limit_bits=limit_bits)
     except (ValueError,OverflowError):return None
 
-class TelemetryStore:
-    def __init__(self):self._lock=threading.Lock();self._samples={};self._parts={}
-    def clear(self):
-        with self._lock:self._samples.clear();self._parts.clear()
-    def feed(self,unit,text):
-        if 'ACT_PART,' not in text:return False
-        now=time.monotonic()
-        try:
-            parts=text[text.find('ACT_PART,'):].strip().split(',',7)
-            if len(parts)!=8 or parts[:2]!=['ACT_PART','1']:return True
-            board,seq,index,total,age=map(int,parts[2:7]);fragment=parts[7]
-            if board!=unit or not 0<=board<4 or not 0<=seq<=0xffffffff or not 1<=total<=11 or not 0<=index<total or not 0<=age<200 or not 1<=len(fragment)<=24 or (index<total-1 and len(fragment)!=24):return True
-        except (ValueError,OverflowError):return True
-        with self._lock:
-            if index==0:self._parts[unit]={'seq':seq,'total':total,'age':0,'at':now,'data':[]}
-            p=self._parts.get(unit)
-            if p is None:return True
-            if p['seq']!=seq or p['total']!=total or len(p['data'])!=index or age<p['age'] or now-p['at']>STALE_SECONDS:
-                self._parts.pop(unit,None);return True
-            p['data'].append(fragment);p['age']=age
-            if index==total-1:
-                self._parts.pop(unit,None)
-                sample=parse_sample(''.join(p['data']),unit,now-age/1000)
-                if sample and sample.sequence==seq:self._samples[unit]=replace(sample,started=p['at'])
-        return True
-    def sample(self,unit):
-        with self._lock:return self._samples.get(unit)
-    def rows(self,connected,now=None):
-        now=time.monotonic() if now is None else now
-        with self._lock:samples=dict(self._samples)
-        return {u:display_row(samples.get(u),u in connected,now) for u in range(4)}
+class TelemetryStore(FragmentedTelemetryStore):
+    def __init__(self):
+        super().__init__(
+            part_prefix='ACT_PART',
+            parse_sample=parse_sample,
+            display_row=display_row,
+            on_publish=lambda sample, started: replace(sample, started=started),
+            stale_seconds=STALE_SECONDS,
+            clock=lambda: time.monotonic(),
+        )
 
 def display_row(sample,connected,now):
     # Supply V, selected motor A, output PWM %, configured controller limit A,

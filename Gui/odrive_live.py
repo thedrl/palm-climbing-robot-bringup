@@ -2,11 +2,10 @@
 from __future__ import annotations
 from dataclasses import dataclass
 import math
-import threading
 import time
+from telemetry_store import FragmentedTelemetryStore, STALE_SECONDS
 
 DISPLAY_MS = 200
-STALE_SECONDS = 0.6
 STATES = {1: 'IDLE', 2: 'STARTUP', 3: 'CALIBRATING', 4: 'MOTOR CAL', 7: 'ENCODER CAL', 8: 'CLOSED LOOP'}
 LINKS = {0: 'CAN not initialized', 1: 'RUNNING', 2: 'CAN stopped', 3: 'CAN BUS_OFF', 4: 'CAN recovering', 5: 'CAN unavailable'}
 ERROR_NAMES = (
@@ -76,75 +75,17 @@ def parse_sample(text: str, unit: int, now: float) -> Sample | None:
     return Sample(board, seq, link, state, error, ages, *values, now)
 
 
-class TelemetryStore:
+class TelemetryStore(FragmentedTelemetryStore):
     """Latest sample per arm, timestamped by the existing serial reader thread."""
     def __init__(self):
-        self._lock = threading.Lock()
-        self._samples: dict[int, Sample] = {}
-        self._parts: dict[int, dict] = {}
-
-    def clear(self):
-        with self._lock:
-            self._samples.clear()
-            self._parts.clear()
-
-    def feed(self, unit: int, text: str) -> bool:
-        if 'ODRIVE_PART,' in text:
-            self._feed_part(unit, text, time.monotonic())
-            return True
-        if 'ODRIVE_LIVE,' not in text:
-            return False
-        sample = parse_sample(text, unit, time.monotonic())
-        if sample is not None:
-            with self._lock:
-                self._parts.pop(unit, None)
-                self._samples[unit] = sample
-        return True # Even malformed telemetry must not flood the command console.
-
-    def _feed_part(self, unit: int, text: str, now: float) -> None:
-        # Every USB piece is a complete short line. Console replies can occur
-        # between pieces; publish only a complete, contiguous snapshot.
-        parts = text[text.find('ODRIVE_PART,'):].strip().split(',', 7)
-        try:
-            if len(parts) != 8 or parts[:2] != ['ODRIVE_PART', '1']:
-                return
-            board, seq, index, total, age_ms = map(int, parts[2:7])
-            fragment = parts[7]
-            if (board != unit or not 0 <= board < 4 or not 0 <= seq <= 0xffffffff
-                    or not 1 <= total <= 11 or not 0 <= index < total
-                    or not 0 <= age_ms < 200 or not 1 <= len(fragment) <= 24
-                    or (index < total - 1 and len(fragment) != 24)):
-                return
-        except (ValueError, OverflowError):
-            return
-        with self._lock:
-            if index == 0:
-                self._parts[unit] = {'seq': seq, 'total': total, 'fragments': [],
-                                     'first_received': now, 'age_ms': 0}
-            pending = self._parts.get(unit)
-            if pending is None:
-                return
-            if (pending['seq'] != seq or pending['total'] != total
-                    or len(pending['fragments']) != index
-                    or now - pending['first_received'] > STALE_SECONDS
-                    or age_ms < pending['age_ms']):
-                self._parts.pop(unit, None)
-                return
-            pending['fragments'].append(fragment)
-            pending['age_ms'] = age_ms
-            if index != total - 1:
-                return
-            self._parts.pop(unit, None)
-            # Include time spent waiting/transmitting on the ESP in data age.
-            sample = parse_sample(''.join(pending['fragments']), unit, now - age_ms / 1000)
-            if sample is not None and sample.sequence == seq:
-                self._samples[unit] = sample
-
-    def rows(self, connected: set[int], now: float | None = None):
-        now = time.monotonic() if now is None else now
-        with self._lock:
-            samples = dict(self._samples)
-        return {unit: display_row(samples.get(unit), unit in connected, now) for unit in range(4)}
+        super().__init__(
+            part_prefix='ODRIVE_PART',
+            raw_prefix='ODRIVE_LIVE',
+            parse_sample=parse_sample,
+            display_row=display_row,
+            stale_seconds=STALE_SECONDS,
+            clock=lambda: time.monotonic(),
+        )
 
 
 def display_row(sample: Sample | None, connected: bool, now: float):

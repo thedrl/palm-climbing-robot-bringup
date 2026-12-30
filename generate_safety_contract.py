@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -75,8 +76,8 @@ def render_header(data: dict) -> str:
         seen_names.add(name)
         min_v = float(entry["min"])
         max_v = float(entry["max"])
-        if not min_v < max_v:
-            raise ValueError(f"wheel_tuning param {name!r} has min >= max: {min_v} >= {max_v}")
+        if not (math.isfinite(min_v) and math.isfinite(max_v) and min_v < max_v):
+            raise ValueError(f"wheel_tuning param {name!r} has invalid bounds: {min_v}, {max_v}")
         param_lines.append(
             f'    {{"{name}", {_fmt_float_literal(min_v)}, {_fmt_float_literal(max_v)}}},'
         )
