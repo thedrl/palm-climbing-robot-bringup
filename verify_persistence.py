@@ -43,6 +43,7 @@ test_specs = (
     ("test_actuator_persistence", ()),
     ("test_actuator_persistence_runtime", ("actuator/roboclaw_packet.cpp", "actuator/actuator_safety.cpp")),
     ("test_actuator_live", ("actuator/roboclaw_packet.cpp", "actuator/actuator_safety.cpp")),
+    ("test_actuator_hold", ("actuator/roboclaw_packet.cpp", "actuator/actuator_safety.cpp")),
     ("test_roboclaw_packet", ("actuator/roboclaw_packet.cpp", "actuator/actuator_safety.cpp")),
 )
 

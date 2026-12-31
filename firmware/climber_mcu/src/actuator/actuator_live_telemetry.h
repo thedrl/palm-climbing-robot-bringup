@@ -14,7 +14,7 @@ enum State { WAITING=0, IDLE=1, MOVING=2, PAUSED=3, READ_FAULT=4, STOP_UNCONFIRM
 class Telemetry {
 public:
     bool enabled=true,foreground=false,manual=false,known_idle=false,fault=false;
-    bool drain_required=false;
+    bool drain_required=false,hold_active=false;
     uint8_t channel=1;
     static constexpr int DEFAULT_MANUAL_POWER=safety_contract::ACTUATOR_MANUAL_POWER_DEFAULT;
     static constexpr int MAX_MANUAL_POWER=safety_contract::ACTUATOR_MANUAL_POWER_MAX;
@@ -32,6 +32,7 @@ public:
     void explicitStop(){if(known_idle){fault=false;invalidate();last_poll_=0;}}
     State state(uint32_t now)const {
         if(fault)return known_idle?READ_FAULT:STOP_UNCONFIRMED;
+        if(hold_active)return MOVING;
         if(!enabled)return PAUSED;
         if(manual && command_power!=0 && uint32_t(now-last_command)<100)return MOVING;
         if(!foreground && known_idle)return IDLE;
@@ -59,7 +60,7 @@ public:
         if(channel!=selected){channel=selected;invalidate();}
         if(io.inputPending()){usb_.clear();return;}
         const State s=state(now);
-        if((s==IDLE || s==MOVING) && uint32_t(now-last_poll_)>=50){
+        if(!hold_active && (s==IDLE || s==MOVING) && uint32_t(now-last_poll_)>=50){
             last_poll_=now;
             const uint8_t slot=next_++%4;
             uint8_t cmd=slot==0?49:slot==1?48:slot==2?24:90;

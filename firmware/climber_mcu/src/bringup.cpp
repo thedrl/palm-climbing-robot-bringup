@@ -268,6 +268,8 @@ void onCanMessage(const CanMsg& msg) {
 #include "wheel/can_link_runtime.h"
 #include "actuator/actuator_live_runtime.h"
 
+void serviceActuatorHold(uint32_t now_ms);
+
 void pumpCanOnce() {
     if (can_initialized) {
         pumpEvents(can_intf);
@@ -275,6 +277,7 @@ void pumpCanOnce() {
     serviceCanRecovery();
     wheel_fault.emit(live_telemetry_io);
     live_telemetry.tick(millis(), UNIT_ID, LOCAL_ODRIVE_NODE_ID, live_telemetry_io);
+    serviceActuatorHold(millis());
     actuator_telemetry.tick(millis(), UNIT_ID, actuator_motor_channel, actuator_live_io);
 }
 
@@ -1792,6 +1795,14 @@ void scanRoboClaw() {
     Serial.println("---------------------\n");
 }
 
+#include "actuator/actuator_hold_runtime.h"
+
+void serviceActuatorHold(uint32_t now_ms) {
+    if (!actuator_telemetry.foreground) {
+        actuator_hold_rt.service(now_ms);
+    }
+}
+
 const char* limitStateText(int pin) {
     return digitalRead(pin) == LOW ? "PRESSED" : "open";
 }
@@ -1859,7 +1870,7 @@ void watchLimitSwitches(uint32_t duration_ms = 20000) {
     Serial.println("Limit watch complete.");
 }
 
-bool actuatorMoveUntilLimit(const char* label, int limit_pin, int motor_power, uint32_t timeout_ms, uint32_t* elapsed_ms_out = nullptr) {
+bool actuatorMoveUntilLimit(const char* label, int limit_pin, int motor_power, uint32_t timeout_ms, uint32_t* elapsed_ms_out = nullptr, int initial_power = 0) {
     Serial.printf("Actuator %s at open-loop power %+d until limit pin %d...\n", label, motor_power, limit_pin);
     const uint32_t start_ms = millis();
     const uint32_t already_pressed_ms = ACTUATOR_UNIT1_EXPERIMENTAL_HOMING ? ACTUATOR_LIMIT_CONFIRM_MS : ACTUATOR_LIMIT_DEBOUNCE_MS;
@@ -1877,21 +1888,84 @@ bool actuatorMoveUntilLimit(const char* label, int limit_pin, int motor_power, u
         }
         return false;
     }
-    int applied_power = rampTowardPower(0, motor_power);
+    bool have_start_ticks = false;
+    int32_t start_ticks = 0;
+    if (motor_power > 0) {
+        if (actuator_telemetry.encoder.seen) {
+            start_ticks = actuator_telemetry.encoder.a;
+            have_start_ticks = true;
+        } else {
+            bool enc_ok = false;
+            const int32_t t = readActuatorTicks(&enc_ok);
+            if (enc_ok) {
+                start_ticks = t;
+                have_start_ticks = true;
+            }
+        }
+    }
+    int applied_power = rampTowardPower(initial_power, motor_power);
     bool command_ok = actuatorDriveOpenLoopWithRetry(applied_power);
     if (!command_ok) { actuatorStop(); return false; }
     Serial.printf("RoboClaw drive command: %s\n", command_ok ? "sent" : "no response");
     uint32_t last_refresh_ms = millis();
     bool creep_after_touch = false;
 
-    while (true) {
-        if (stopRequestedFromSerial()) {
+    auto processMoveSerial = [&](bool& handled_handoff) -> bool {
+        handled_handoff = false;
+        while (Serial.available()) {
+            String rx_line = Serial.readStringUntil('\n');
+            rx_line.trim();
+            rx_line.toLowerCase();
+            if (rx_line.length() == 0) {
+                continue;
+            }
+            if (rx_line == "s" || rx_line == "stop" || rx_line == "estop" ||
+                rx_line == "act stop" || rx_line == "act hold stop") {
+                actuatorStop();
+                if (elapsed_ms_out != nullptr) {
+                    *elapsed_ms_out = millis() - start_ms;
+                }
+                Serial.println("Actuator move aborted by stop command.");
+                return false;
+            }
+            if (rx_line == "wstop") {
+                operatorWheelStop();
+                continue;
+            }
+            if (motor_power > 0 && actuator_telemetry.manual &&
+                (rx_line == "act hold" || rx_line.startsWith("act hold "))) {
+                if (have_start_ticks) {
+                    bool enc_ok = false;
+                    int32_t cur_ticks = (actuator_telemetry.encoder.seen &&
+                        uint32_t(millis() - actuator_telemetry.encoder.at) <= 250)
+                        ? actuator_telemetry.encoder.a
+                        : readActuatorTicks(&enc_ok);
+                    if (actuator_telemetry.encoder.seen || enc_ok) {
+                        const int64_t diff = int64_t(cur_ticks) - int64_t(start_ticks);
+                        if (diff >= 5) actuator_hold_rt.recordObservedEncSign(1);
+                        else if (diff <= -5) actuator_hold_rt.recordObservedEncSign(-1);
+                    }
+                }
+                handled_handoff = true;
+                return actuator_hold_rt.latchFromCommand(rx_line, applied_power);
+            }
             actuatorStop();
             if (elapsed_ms_out != nullptr) {
                 *elapsed_ms_out = millis() - start_ms;
             }
-            Serial.println("Actuator move aborted by stop command.");
+            Serial.println("Actuator move aborted by serial command.");
             return false;
+        }
+        return true;
+    };
+
+    while (true) {
+        bool handoff = false;
+        if (!processMoveSerial(handoff)) {
+            return false;
+        }
+        if (handoff) {
+            return true;
         }
         if (limitPressedDebounced(limit_pin)) {
             if (!ACTUATOR_UNIT1_EXPERIMENTAL_HOMING) {
@@ -1925,6 +1999,12 @@ bool actuatorMoveUntilLimit(const char* label, int limit_pin, int motor_power, u
             return false;
         }
         if (millis() - last_refresh_ms >= ACTUATOR_COMMAND_REFRESH_MS) {
+            if (!processMoveSerial(handoff)) {
+                return false;
+            }
+            if (handoff) {
+                return true;
+            }
             last_refresh_ms = millis();
             int target_power = motor_power;
             if (creep_after_touch) {
@@ -2642,6 +2722,10 @@ void printHelp() {
     Serial.println("  w0 current save    save verified 35/50 A configuration; ODrive resets; healthy IDLE required");
     Serial.println("  act power N        manual drive ceiling " SAFETY_ACTUATOR_MANUAL_POWER_RANGE_STR "; change only while stopped");
     Serial.println("  act stop           stop actuator");
+    Serial.println("  act hold [pos|cur] latch inward position or current hold (survives USB disconnect)");
+    Serial.println("  act hold config ... update hold parameters without starting motion");
+    Serial.println("  act hold status    print hold state and parameters");
+    Serial.println("  act hold stop      release actuator hold and command zero");
     Serial.println("  act center         run FWD/REV limits, then center actuator");
 #if ENABLE_BENCH_DIAGNOSTICS
     Serial.println("  act center checked unit 0 only: one monitored centering pass, no ToF or wheels");
@@ -2749,7 +2833,7 @@ void handleCommand(String command) {
         return;
     }
     if (command == "firmware") {
-        Serial.printf("Firmware: V19 Unified CAN Wheel Tuning & Ramp; unit=%d; revision=2026-11-19-v19-unified-manual60-current8a-v20-actuator-monitor; bench=%s\n",
+        Serial.printf("Firmware: V19 Unified CAN Wheel Tuning & Ramp; unit=%d; revision=2026-11-19-v19-unified-manual60-current8a-v20-actuator-monitor-v21-latch-hold; bench=%s\n",
             UNIT_ID, ENABLE_BENCH_DIAGNOSTICS ? "on" : "off");
         return;
     }
@@ -2796,12 +2880,13 @@ void handleCommand(String command) {
         return;
     }
     if (command == "start") {
+        actuator_hold_rt.releaseOnly();
         runStartupSequence();
         return;
     }
     if (command == "stop" || command == "s" || command == "estop") {
         operatorWheelStop();
-        actuatorStop();
+        actuator_hold_rt.stopAndRelease();
         Serial.println("Actuator stop requested.");
         return;
     }
@@ -2956,6 +3041,7 @@ void handleCommand(String command) {
         return;
     }
     if (command == "act current") {
+        actuator_hold_rt.releaseOnly();
         actuatorStop();
         if (!actuator_telemetry.known_idle) {
             Serial.println("Current limit unchanged: stop not acknowledged."); return;
@@ -2989,8 +3075,25 @@ void handleCommand(String command) {
         return;
     }
     if (command == "act stop") {
-        actuatorStop();
+        actuator_hold_rt.stopAndRelease();
         Serial.println(actuator_telemetry.known_idle ? "Actuator zero commands acknowledged." : "Actuator stop NOT confirmed; telemetry paused.");
+        return;
+    }
+    if (command == "act hold status") {
+        actuator_hold_rt.printStatus();
+        return;
+    }
+    if (command == "act hold config" || command.startsWith("act hold config ")) {
+        actuator_hold_rt.configureFromCommand(command);
+        return;
+    }
+    if (command == "act hold stop") {
+        actuator_hold_rt.stopAndRelease();
+        Serial.println(actuator_telemetry.known_idle ? "Actuator hold stopped and zero acknowledged." : "Actuator hold stop NOT confirmed; telemetry paused.");
+        return;
+    }
+    if (command == "act hold" || command.startsWith("act hold ")) {
+        actuator_hold_rt.latchFromCommand(command, 0);
         return;
     }
     if (command == "act diag") {
@@ -3014,6 +3117,7 @@ void handleCommand(String command) {
         return;
     }
     if (command == "act reset") {
+        actuator_hold_rt.releaseOnly();
         resetRoboClawSerialLink(true);
         return;
     }
@@ -3029,48 +3133,63 @@ void handleCommand(String command) {
         return;
     }
     if (command == "act use m1") {
+        if (actuator_hold_rt.active()) actuator_hold_rt.stopAndRelease();
         actuator_motor_channel = 1;
         Serial.println("Actuator commands now use RoboClaw M1.");
         return;
     }
     if (command == "act use m2") {
+        if (actuator_hold_rt.active()) actuator_hold_rt.stopAndRelease();
         actuator_motor_channel = 2;
         Serial.println("Actuator commands now use RoboClaw M2.");
         return;
     }
     if (command == "act pulse fwd") {
+        actuator_hold_rt.releaseOnly();
         actuatorPulse("FWD/extend", ACTUATOR_JOG_POWER, ACTUATOR_PULSE_MS);
         return;
     }
     if (command == "act pulse rev") {
+        actuator_hold_rt.releaseOnly();
         actuatorPulse("REV/retract", -ACTUATOR_JOG_POWER, ACTUATOR_PULSE_MS);
         return;
     }
     if (command == "act pulse m1 fwd") {
+        actuator_hold_rt.releaseOnly();
         actuatorPulseChannel("M1 FWD/extend test", 1, ACTUATOR_JOG_POWER, ACTUATOR_PULSE_MS);
         return;
     }
     if (command == "act pulse m1 rev") {
+        actuator_hold_rt.releaseOnly();
         actuatorPulseChannel("M1 REV/retract test", 1, -ACTUATOR_JOG_POWER, ACTUATOR_PULSE_MS);
         return;
     }
     if (command == "act pulse m2 fwd") {
+        actuator_hold_rt.releaseOnly();
         actuatorPulseChannel("M2 FWD/extend test", 2, ACTUATOR_JOG_POWER, ACTUATOR_PULSE_MS);
         return;
     }
     if (command == "act pulse m2 rev") {
+        actuator_hold_rt.releaseOnly();
         actuatorPulseChannel("M2 REV/retract test", 2, -ACTUATOR_JOG_POWER, ACTUATOR_PULSE_MS);
         return;
     }
     if (command == "act fwd") {
-        actuatorMoveUntilLimit("manual FWD/extend", PIN_ACT_LIMIT_OUT, actuator_telemetry.manual_power, ACTUATOR_LIMIT_TIMEOUT_MS);
+        int seed = 0;
+        if (actuator_hold_rt.active()) {
+            seed = actuator_hold_rt.appliedPower();
+            actuator_hold_rt.releaseForManual();
+        }
+        actuatorMoveUntilLimit("manual FWD/extend", PIN_ACT_LIMIT_OUT, actuator_telemetry.manual_power, ACTUATOR_LIMIT_TIMEOUT_MS, nullptr, seed);
         return;
     }
     if (command == "act rev") {
+        actuator_hold_rt.releaseOnly();
         actuatorMoveUntilLimit("manual REV/retract", PIN_ACT_LIMIT_IN, -actuator_telemetry.manual_power, ACTUATOR_LIMIT_TIMEOUT_MS);
         return;
     }
     if (command == "act center") {
+        actuator_hold_rt.releaseOnly();
         runActuatorStartup();
         return;
     }
@@ -3155,7 +3274,7 @@ void setup() {
     delay(300);
 
     Serial.println("Climber MCU bring-up firmware");
-    Serial.println("Live telemetry revision: 2026-11-19-v19-unified-manual60-current8a (200 ms, wheel 35 A / trip 50 A)");
+    Serial.println("Live telemetry revision: 2026-11-19-v19-unified-manual60-current8a-v20-actuator-monitor-v21-latch-hold (200 ms, wheel 35 A / trip 50 A)");
 #if ENABLE_BENCH_DIAGNOSTICS
     if (UNIT_ID == 0) {
         Serial.println("Unit 0 diagnostic revision 2026-09-10: settled center verification; act config; bounded center probe.");

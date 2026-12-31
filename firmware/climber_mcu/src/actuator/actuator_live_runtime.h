@@ -46,21 +46,28 @@ struct ActuatorLiveIO {
 // UART queries are suspended throughout those procedures and afterwards until
 // an explicit Stop confirms both channels. Normal manual fwd/rev is monitored.
 struct ActuatorCommandScope {
-    bool touches,normal,explicit_stop;
+    bool touches,normal,explicit_stop,is_hold,preserves_hold;
     ActuatorCommandScope(const String&command){
         const actuator_safety::CommandClassification cls=actuator_safety::classifyCommand(command.c_str());
         touches=cls.touches_actuator;
         normal=cls.normal_manual;
         explicit_stop=cls.explicit_stop;
-        actuator_current_guard.beginCommand();
-        actuator_voltage_guard.beginCommand();
+        is_hold=cls.is_hold_command;
+        preserves_hold=cls.preserves_hold;
+        if(preserves_hold)return;
+        if(!is_hold){
+            actuator_current_guard.beginCommand();
+            actuator_voltage_guard.beginCommand();
+        }
         actuator_telemetry.foreground=true;
         actuator_telemetry.manual=normal;
-        if(touches){actuator_telemetry.known_idle=false;if(!normal)actuator_telemetry.invalidate();}
+        if(touches && !is_hold){actuator_telemetry.known_idle=false;if(!normal)actuator_telemetry.invalidate();}
     }
     ~ActuatorCommandScope(){
-        actuator_telemetry.foreground=false;actuator_telemetry.manual=false;
-        if(touches && !normal && !explicit_stop)actuator_telemetry.known_idle=false;
+        if(preserves_hold)return;
+        actuator_telemetry.foreground=false;
+        actuator_telemetry.manual=actuator_telemetry.hold_active;
+        if(touches && !normal && !explicit_stop && !is_hold)actuator_telemetry.known_idle=false;
         if(explicit_stop){
             actuator_telemetry.explicitStop();
             if(actuator_telemetry.known_idle){actuator_current_guard.acknowledgeStop();actuator_voltage_guard.acknowledgeStop();}

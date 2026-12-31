@@ -30,6 +30,12 @@
     "stderr": ""
   },
   {
+    "test": "test_actuator_hold",
+    "returncode": 0,
+    "output": "PASS 161 actuator_hold checks\n",
+    "stderr": ""
+  },
+  {
     "test": "test_roboclaw_packet",
     "returncode": 0,
     "output": "PASS 21 roboclaw_packet + actuator_safety checks\n",

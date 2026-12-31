@@ -22,6 +22,14 @@ CommandClassification classifyCommand(const char* command) {
     if (command == nullptr) {
         return result;
     }
+    const bool is_hold_status = equals(command, "act hold status");
+    const bool is_hold_config =
+        equals(command, "act hold config") || startsWith(command, "act hold config ");
+    const bool is_hold_stop = equals(command, "act hold stop");
+    const bool is_hold_motion =
+        equals(command, "act hold") ||
+        (startsWith(command, "act hold ") && !is_hold_status && !is_hold_config && !is_hold_stop);
+
     const bool is_non_motion_act =
         startsWith(command, "act power") ||
         equals(command, "act diag") ||
@@ -30,12 +38,29 @@ CommandClassification classifyCommand(const char* command) {
         equals(command, "act current save") ||
         equals(command, "act voltage") ||
         equals(command, "act voltage apply") ||
-        startsWith(command, "act voltage restore-min");
+        startsWith(command, "act voltage restore-min") ||
+        is_hold_status ||
+        is_hold_config;
+
+    const bool is_wheel_or_info =
+        equals(command, "wstop") ||
+        startsWith(command, "wheel ") || equals(command, "wheel") ||
+        startsWith(command, "w ") ||
+        (command[0] == 'w' && command[1] >= '0' && command[1] <= '9' && (command[2] == ' ' || command[2] == '\0')) ||
+        startsWith(command, "all ") || startsWith(command, "wall ") ||
+        startsWith(command, "can ") || startsWith(command, "tof ") ||
+        startsWith(command, "telemetry ") ||
+        equals(command, "unit") || equals(command, "id") ||
+        equals(command, "firmware") || equals(command, "help") ||
+        equals(command, "?") || equals(command, "status") ||
+        is_hold_status || is_hold_config;
 
     result.touches_actuator = (startsWith(command, "act ") && !is_non_motion_act) || equals(command, "start");
     result.normal_manual = equals(command, "act fwd") || equals(command, "act rev");
-    result.explicit_stop = equals(command, "act stop") || equals(command, "stop") ||
-                           equals(command, "s") || equals(command, "estop");
+    result.explicit_stop = equals(command, "act stop") || is_hold_stop ||
+                           equals(command, "stop") || equals(command, "s") || equals(command, "estop");
+    result.is_hold_command = is_hold_motion;
+    result.preserves_hold = is_wheel_or_info;
     return result;
 }
 

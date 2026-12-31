@@ -8,6 +8,8 @@ struct CommandClassification {
     bool touches_actuator = false;
     bool normal_manual = false;
     bool explicit_stop = false;
+    bool is_hold_command = false;
+    bool preserves_hold = false;
 };
 
 // Pure classification of serial commands for foreground/background arbitration.

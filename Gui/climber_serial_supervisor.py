@@ -350,7 +350,7 @@ def handle_supervisor_command(units: list[Unit], line: str) -> bool:
     if head.startswith("start") and head[5:].isdigit() and len(parts) == 1:
         send_one(units, int(head[5:]), "start")
         return True
-    if lower in {"start", "unit", "status", "limits", "stop", "s", "estop"}:
+    if lower in {"start", "unit", "status", "limits", "stop", "s", "estop", "wstop"}:
         send_all(units, "stop" if lower in {"s", "estop"} else lower)
         return True
     if lower.startswith("can "):

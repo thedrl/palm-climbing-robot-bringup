@@ -74,6 +74,7 @@ safety_contract = _load_sibling("safety_contract", "safety_contract.py")
 telemetry_store = _load_sibling("telemetry_store", "telemetry_store.py")
 live = _load_sibling("climber_odrive_live", "odrive_live.py")
 act_live = _load_sibling("climber_actuator_live", "actuator_live.py")
+hold_live = _load_sibling("climber_actuator_hold_live", "actuator_hold_live.py")
 act_monitor = _load_sibling("climber_actuator_monitor", "actuator_monitor.py")
 monitor_view = _load_sibling("climber_actuator_monitor_view", "actuator_monitor_view.py", register=False)
 recovery = _load_sibling("climber_actuator_recovery", "actuator_recovery.py", register=False)
@@ -249,6 +250,7 @@ class ClimberGUI:
 
         self.live_store = live.TelemetryStore()
         self.act_store = act_live.TelemetryStore()
+        self.hold_store = hold_live.TelemetryStore()
         self.act_monitor = act_monitor.Monitor()
         self._monitor_dispatch_lock = threading.RLock()
         self._monitor_recording = True
@@ -258,8 +260,16 @@ class ClimberGUI:
         self._monitor_display_states = {}
         self.act_vars = {}
         self.act_global_vars = {}
+        self.hold_vars = {}
+        self.hold_state_labels = {}
         self._live_after_id = None
         self.live_vars = {}
+        self.latch_hold_mode = tk.BooleanVar(value=False)
+        self.hold_mode_var = tk.StringVar(value="pos")
+        self.hold_target_a_var = tk.StringVar(value="2.00")
+        self.hold_trip_a_var = tk.StringVar(value="6.00")
+        self.hold_max_power_var = tk.StringVar(value="60")
+        self.hold_max_travel_var = tk.StringVar(value="250")
         self.units: list = []
         self._act_recovery = None
         self._recovery_after_id = None
@@ -385,8 +395,9 @@ class ClimberGUI:
         ttk.Label(selection, text="Controller actuators:").pack(side="left")
         ttk.Label(selection, textvariable=self.selected_actuator_var, foreground="#06c",
                   font=("Segoe UI", 10, "bold")).pack(side="left", padx=6)
-        for group in ((0,), (1,), (2,), (3,), (0, 2), (1, 3)):
-            ttk.Button(selection, text=" + ".join(map(str, group)), width=5,
+        for group in ((0,), (1,), (2,), (3,), (0, 2), (1, 3), (0, 1, 2, 3)):
+            label = "All 4" if group == (0, 1, 2, 3) else " + ".join(map(str, group))
+            ttk.Button(selection, text=label, width=6,
                        command=lambda g=group: self._choose_actuators_from_gui(g)).pack(side="left", padx=2)
         ttk.Label(selection, text="Select only; then release and press extend/retract.").pack(side="left", padx=6)
 
@@ -495,6 +506,66 @@ class ClimberGUI:
             self.act_global_vars[unit] = variable
             ttk.Label(actuator_readings, textvariable=variable, font=("Consolas", 11)).grid(row=0, column=2 * unit + 1, padx=7, pady=5)
             actuator_readings.columnconfigure(2 * unit + 1, weight=1)
+
+        hold_frame = ttk.LabelFrame(
+            outer,
+            text="Tree Hold Mode (Pipe Test — keeps holding locally on USB disconnect)",
+            style="Group.TLabelframe",
+        )
+        hold_frame.pack(fill="x", pady=(0, 6))
+        ttk.Checkbutton(
+            hold_frame,
+            text="Enable Latch-Hold Mode (releasing FWD latches Hold; releasing wheels sends wstop only)",
+            variable=self.latch_hold_mode,
+        ).grid(row=0, column=0, columnspan=6, sticky="w", padx=6, pady=(2, 4))
+
+        mode_row = ttk.Frame(hold_frame)
+        mode_row.grid(row=1, column=0, columnspan=6, sticky="w", padx=6, pady=2)
+        ttk.Label(mode_row, text="Hold controller:").pack(side="left", padx=(0, 6))
+        ttk.Radiobutton(
+            mode_row, text="Position Hold (anti-backdrive)", variable=self.hold_mode_var, value="pos"
+        ).pack(side="left", padx=4)
+        ttk.Radiobutton(
+            mode_row, text="Current Hold (inward A)", variable=self.hold_mode_var, value="cur"
+        ).pack(side="left", padx=4)
+
+        param_row = ttk.Frame(hold_frame)
+        param_row.grid(row=2, column=0, columnspan=6, sticky="w", padx=6, pady=2)
+        ttk.Label(param_row, text="Target A (cur):").pack(side="left")
+        ttk.Entry(param_row, textvariable=self.hold_target_a_var, width=6).pack(side="left", padx=(3, 10))
+        ttk.Label(param_row, text="Trip A (<=7.95):").pack(side="left")
+        ttk.Entry(param_row, textvariable=self.hold_trip_a_var, width=6).pack(side="left", padx=(3, 10))
+        ttk.Label(param_row, text="Max Power (1..60):").pack(side="left")
+        ttk.Entry(param_row, textvariable=self.hold_max_power_var, width=5).pack(side="left", padx=(3, 10))
+        ttk.Label(param_row, text="Max Travel (ticks):").pack(side="left")
+        ttk.Entry(param_row, textvariable=self.hold_max_travel_var, width=6).pack(side="left", padx=3)
+
+        btn_row = ttk.Frame(hold_frame)
+        btn_row.grid(row=3, column=0, columnspan=6, sticky="w", padx=6, pady=4)
+        ttk.Button(btn_row, text="Latch Selected", command=self._latch_selected_hold).pack(side="left", padx=2)
+        ttk.Button(btn_row, text="Latch All 4", command=self._latch_all_hold).pack(side="left", padx=2)
+        ttk.Button(btn_row, text="Apply to Holding", command=self._apply_hold_params_to_holding).pack(side="left", padx=2)
+        ttk.Button(btn_row, text="Release Selected", command=self._release_selected_hold).pack(side="left", padx=2)
+        ttk.Button(btn_row, text="Release All Holds", command=lambda: self._run("act stop")).pack(side="left", padx=2)
+        ttk.Button(btn_row, text="Stop Wheels Only", command=lambda: self._run("wstop")).pack(side="left", padx=2)
+
+        hold_cols = ("Arm", "Hold State", "Applied PWM", "Peak Current", "Slip (ticks)", "Duration")
+        for col, title in enumerate(hold_cols):
+            ttk.Label(hold_frame, text=title, font=("Segoe UI", 9, "bold")).grid(
+                row=4, column=col, padx=7, pady=(4, 2), sticky="w"
+            )
+            hold_frame.columnconfigure(col, weight=1 if col else 0)
+        for unit in range(4):
+            ttk.Label(hold_frame, text=f"Arm {unit}", font=("Segoe UI", 10, "bold")).grid(
+                row=5 + unit, column=0, padx=7, pady=2, sticky="w"
+            )
+            variables = [tk.StringVar(value="Off" if c == 0 else "—") for c in range(5)]
+            self.hold_vars[unit] = variables
+            for col, variable in enumerate(variables, 1):
+                lbl = ttk.Label(hold_frame, textvariable=variable, font=("Consolas", 10))
+                lbl.grid(row=5 + unit, column=col, padx=7, pady=2, sticky="w")
+                if col == 1:
+                    self.hold_state_labels[unit] = lbl
 
         # The whole tab scrolls, including readings, at compact window sizes.
         tab = ttk.Frame(outer)
@@ -854,8 +925,9 @@ class ClimberGUI:
 
         targets = ttk.LabelFrame(content, text="Select actuators (selection only)", style="Group.TLabelframe")
         targets.pack(fill="x", pady=(0, 10))
-        for column, group in enumerate(((0,), (1,), (2,), (3,), (0, 2), (1, 3))):
-            ttk.Button(targets, text=" + ".join(map(str, group)),
+        for column, group in enumerate(((0,), (1,), (2,), (3,), (0, 2), (1, 3), (0, 1, 2, 3))):
+            label = "All 4" if group == (0, 1, 2, 3) else " + ".join(map(str, group))
+            ttk.Button(targets, text=label,
                        command=lambda g=group: self._choose_actuators_from_gui(g)).grid(row=0, column=column, padx=4, pady=4)
 
         live = ttk.LabelFrame(content, text="Live Controller Inputs", style="Group.TLabelframe")
@@ -1083,6 +1155,128 @@ class ClimberGUI:
     def _pressed(self, action, states) -> bool:
         return bool(states.get(action) and not self._previous_actions.get(action))
 
+    def _latch_hold_enabled(self) -> bool:
+        var = getattr(self, "latch_hold_mode", None)
+        return bool(var is not None and var.get())
+
+    def _parse_hold_params(self) -> tuple[str, int, int, int, int]:
+        mode = getattr(self, "hold_mode_var", None)
+        mode_val = (mode.get().strip().lower() if mode is not None else "pos") or "pos"
+        if mode_val not in ("pos", "cur"):
+            raise ValueError("Hold mode must be 'pos' or 'cur'.")
+        try:
+            target_a = float(self.hold_target_a_var.get()) if hasattr(self, "hold_target_a_var") else 2.0
+            trip_a = float(self.hold_trip_a_var.get()) if hasattr(self, "hold_trip_a_var") else 6.0
+            max_power = int(self.hold_max_power_var.get()) if hasattr(self, "hold_max_power_var") else 60
+            max_travel = int(self.hold_max_travel_var.get()) if hasattr(self, "hold_max_travel_var") else 250
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Enter numeric Hold parameters.") from exc
+        if not math.isfinite(target_a) or not math.isfinite(trip_a):
+            raise ValueError("Current values must be finite.")
+        target_cA = int(round(target_a * 100))
+        trip_cA = int(round(trip_a * 100))
+        if not 100 <= trip_cA <= safety_contract.ACTUATOR_CURRENT_MIN_ACCEPTED_RAW:
+            raise ValueError("Trip A must be between 1.00 and 7.95 A.")
+        if not 25 <= target_cA < trip_cA:
+            raise ValueError("Target A must be between 0.25 A and less than Trip A.")
+        if not 1 <= max_power <= safety_contract.ACTUATOR_MANUAL_POWER_MAX:
+            raise ValueError("Max Power must be between 1 and 60.")
+        if not 10 <= max_travel <= 1000:
+            raise ValueError("Max Travel must be between 10 and 1000 ticks.")
+        return mode_val, target_cA, max_power, trip_cA, max_travel
+
+    def _build_hold_command_suffix(self) -> str:
+        mode, target_cA, max_power, trip_cA, max_travel = self._parse_hold_params()
+        if mode == "pos":
+            return f"pos {max_power} {trip_cA} {max_travel}"
+        return f"cur {target_cA} {max_power} {trip_cA} {max_travel}"
+
+    def _active_hold_units(self) -> list[int]:
+        store = getattr(self, "hold_store", None)
+        if store is None or not getattr(self, "units", None):
+            return []
+        connected = {u.index for u in self.units if self._unit_available(u)}
+        return store.active_units(connected)
+
+    def _latch_selected_hold(self) -> None:
+        if not self.units:
+            messagebox.showwarning("Not connected", "Connect to units first.")
+            return
+        if not self.selected_actuators:
+            messagebox.showwarning("No actuator selected", "Select an actuator or pair first.")
+            return
+        try:
+            suffix = self._build_hold_command_suffix()
+        except ValueError as exc:
+            messagebox.showerror("Invalid Hold settings", str(exc))
+            return
+        for unit in self.selected_actuators:
+            self._run(f"act{unit} hold {suffix}")
+
+    def _latch_all_hold(self) -> None:
+        if not self.units:
+            messagebox.showwarning("Not connected", "Connect to units first.")
+            return
+        try:
+            suffix = self._build_hold_command_suffix()
+        except ValueError as exc:
+            messagebox.showerror("Invalid Hold settings", str(exc))
+            return
+        self._run(f"act hold {suffix}")
+
+    def _apply_hold_params_to_holding(self) -> None:
+        if not self.units:
+            messagebox.showwarning("Not connected", "Connect to units first.")
+            return
+        try:
+            suffix = self._build_hold_command_suffix()
+        except ValueError as exc:
+            messagebox.showerror("Invalid Hold settings", str(exc))
+            return
+        holding = self._active_hold_units()
+        if not holding:
+            self.output_queue.put("[hold] No arms are currently holding.")
+            return
+        for unit in holding:
+            self._run(f"act{unit} hold {suffix}")
+
+    def _release_selected_hold(self) -> None:
+        if not self.units:
+            messagebox.showwarning("Not connected", "Connect to units first.")
+            return
+        if not self.selected_actuators:
+            messagebox.showwarning("No actuator selected", "Select an actuator or pair first.")
+            return
+        for unit in self.selected_actuators:
+            self._run(f"act{unit} stop")
+
+    def _wheel_stop(self, reason: str) -> None:
+        self.last_wheel_rpm_sent = 0.0
+        self._send_controller_command("wstop")
+        self.output_queue.put(f"[controller] Wheel stop ({reason}); actuator holds preserved.")
+        self._controller_notice(f"Wheels stopped ({reason}); actuator holds remain active.")
+
+    def _stop_actuator_group(self, group, reason: str) -> None:
+        self._active_actuator_pulse = None
+        for unit in group:
+            self._send_controller_command(f"act{unit} stop")
+        self.output_queue.put(f"[controller] Actuators {' + '.join(map(str, group))} stopped ({reason}).")
+
+    def _latch_group_hold(self, group) -> None:
+        self._active_actuator_pulse = None
+        try:
+            suffix = self._build_hold_command_suffix()
+        except ValueError as exc:
+            for unit in group:
+                self._send_controller_command(f"act{unit} stop")
+            self.output_queue.put(f"[controller] Hold settings invalid ({exc}); stopped group.")
+            return
+        for unit in group:
+            self._send_controller_command(f"act{unit} hold {suffix}")
+        self.output_queue.put(f"[controller] Latched Hold ({suffix}) on actuators {' + '.join(map(str, group))}")
+        self._controller_notice(f"Holding actuators {' + '.join(map(str, group))}. You can switch arms or drive wheels.")
+        self._log_event("controller_latch_hold", actuators=list(group), params=suffix)
+
     def _motion_stop(self, reason) -> None:
         # Global Stop must not be followed by another held command in this tick.
         self._active_actuator_pulse = None
@@ -1099,13 +1293,25 @@ class ClimberGUI:
             sign = (1 if fwd else -1) if bool(fwd) != bool(rev) else 0
             old_sign = 1 if self.last_wheel_rpm_sent > 0 else -1
             if sign != old_sign or self.current_wheel_speed == 0:
-                self._motion_stop("wheel control released or direction changed")
+                if self._latch_hold_enabled():
+                    if fwd and rev:
+                        self._controller_wait_for_release = True
+                    self._wheel_stop("wheel control released or direction changed")
+                else:
+                    self._motion_stop("wheel control released or direction changed")
                 return
         if self._active_actuator_pulse is not None:
             fwd, rev = states.get("actuator_pulse_fwd"), states.get("actuator_pulse_rev")
             direction = ("fwd" if fwd else "rev") if bool(fwd) != bool(rev) else None
             if direction != self._active_actuator_pulse[1]:
-                self._motion_stop("actuator control released or direction changed")
+                if self._latch_hold_enabled():
+                    group, active_dir = self._active_actuator_pulse
+                    if active_dir == "fwd" and direction is None:
+                        self._latch_group_hold(group)
+                    else:
+                        self._stop_actuator_group(group, "actuator control released or direction changed")
+                else:
+                    self._motion_stop("actuator control released or direction changed")
 
     def _choose_actuators_from_gui(self, group) -> None:
         try:
@@ -1118,10 +1324,15 @@ class ClimberGUI:
         group = tuple(group)
         if group == self.selected_actuators:
             return
-        if self._active_actuator_pulse is not None or self.last_wheel_rpm_sent:
-            self._motion_stop("actuator selection changed")
-        # Selection never starts an already-held motion control.
-        self._controller_wait_for_release = True
+        if self._latch_hold_enabled():
+            if self._active_actuator_pulse is not None:
+                self._stop_actuator_group(self._active_actuator_pulse[0], "actuator selection changed")
+                self._controller_wait_for_release = True
+        else:
+            if self._active_actuator_pulse is not None or self.last_wheel_rpm_sent:
+                self._motion_stop("actuator selection changed")
+            # Selection never starts an already-held motion control.
+            self._controller_wait_for_release = True
         self.selected_actuators = group
         self.selected_actuator = group[0] if len(group) == 1 else None
         label = "Actuator " if len(group) == 1 else "Actuators "
@@ -1137,7 +1348,12 @@ class ClimberGUI:
         if len(choices) == 1:
             self._choose_actuators(choices[0])
         elif len(choices) > 1:
-            self._motion_stop("multiple actuator selections")
+            if self._latch_hold_enabled():
+                if self._active_actuator_pulse is not None:
+                    self._stop_actuator_group(self._active_actuator_pulse[0], "multiple actuator selections")
+                self._controller_wait_for_release = True
+            else:
+                self._motion_stop("multiple actuator selections")
 
     def _apply_actuator_pulses(self, states) -> None:
         fwd = states.get("actuator_pulse_fwd", False)
@@ -1145,17 +1361,34 @@ class ClimberGUI:
         group = self.selected_actuators
         active = self._active_actuator_pulse
         if fwd and rev:
-            self._motion_stop("opposing actuator controls")
+            if self._latch_hold_enabled():
+                if active is not None:
+                    self._stop_actuator_group(active[0], "opposing actuator controls")
+                self._controller_wait_for_release = True
+            else:
+                self._motion_stop("opposing actuator controls")
             return
         desired = (group, "fwd" if fwd else "rev") if group and (fwd or rev) else None
         if not group and (fwd or rev):
-            self._motion_stop("no actuator selected")
+            if self._latch_hold_enabled():
+                if active is not None:
+                    self._stop_actuator_group(active[0], "no actuator selected")
+                self._controller_wait_for_release = True
+            else:
+                self._motion_stop("no actuator selected")
             self.output_queue.put("[controller] Select an actuator or pair first, then press extend/retract.")
             return
         if desired == active:
             return
         if active is not None:
-            self._motion_stop("actuator control released or direction changed")
+            if self._latch_hold_enabled():
+                group_a, active_dir = active
+                if active_dir == "fwd" and desired is None:
+                    self._latch_group_hold(group_a)
+                else:
+                    self._stop_actuator_group(group_a, "actuator control released or direction changed")
+            else:
+                self._motion_stop("actuator control released or direction changed")
             return
         if desired is None:
             return
@@ -1163,7 +1396,12 @@ class ClimberGUI:
         missing = set(group) - connected
         if missing:
             detail = "Selected actuator(s) unavailable: " + ", ".join(map(str, sorted(missing)))
-            self._motion_stop(detail)
+            if self._latch_hold_enabled():
+                self._controller_wait_for_release = True
+                self.output_queue.put(f"[controller] {detail} (existing holds preserved)")
+                self._controller_notice(f"{detail}. Release controls; existing holds preserved.")
+            else:
+                self._motion_stop(detail)
             self.output_queue.put("[controller] Pair not started. Gamepad remains connected; select an available arm after releasing controls, or reconnect missing USB units.")
             return
         _, direction = desired
@@ -1195,12 +1433,19 @@ class ClimberGUI:
         fwd = states.get("wheel_fwd", False)
         rev = states.get("wheel_rev", False)
         if fwd and rev:
-            self._motion_stop("opposing wheel controls")
+            if self._latch_hold_enabled():
+                self._controller_wait_for_release = True
+                self._wheel_stop("opposing wheel controls")
+            else:
+                self._motion_stop("opposing wheel controls")
             return
         rpm = self.current_wheel_speed * (1 if fwd else -1) if (fwd or rev) else 0.0
         if rpm != self.last_wheel_rpm_sent:
             if rpm == 0.0:
-                self._motion_stop("wheel control released")
+                if self._latch_hold_enabled():
+                    self._wheel_stop("wheel control released")
+                else:
+                    self._motion_stop("wheel control released")
             else:
                 self._send_controller_command(f"all {rpm}")
                 self.last_wheel_rpm_sent = rpm
@@ -1224,6 +1469,8 @@ class ClimberGUI:
     def _connect(self) -> None:
         self.live_store.clear()
         self.act_store.clear()
+        if hasattr(self, "hold_store"):
+            self.hold_store.clear()
         self._reset_actuator_monitor()
         raw_ports = [p.strip() for p in self.ports_var.get().split(",") if p.strip()]
         if not raw_ports:
@@ -1283,8 +1530,22 @@ class ClimberGUI:
             self.status_var.set("Not connected (no units opened)")
             self.connect_btn.config(state="normal")
 
-    def _disconnect(self) -> None:
-        self._stop_controller()
+    def _disconnect(self, *, prompt_if_holding: bool = True) -> bool:
+        holding = self._active_hold_units()
+        if prompt_if_holding and holding:
+            arms_txt = ", ".join(f"u{u}" for u in holding)
+            choice = messagebox.askyesnocancel(
+                "Actuators Still Holding",
+                f"Arms {arms_txt} are actively holding locally on their ESP32s.\n\n"
+                "Yes: Stop all holds and disconnect\n"
+                "No: Disconnect USB and KEEP holding locally\n"
+                "Cancel: Stay connected",
+            )
+            if choice is None:
+                return False
+            self._stop_controller(send_stop=bool(choice))
+        else:
+            self._stop_controller()
         self._log_event("disconnect", units=[getattr(u, "index", None) for u in self.units])
         for u in self.units:
             try:
@@ -1294,10 +1555,13 @@ class ClimberGUI:
         self.units = []
         self.live_store.clear()
         self.act_store.clear()
+        if hasattr(self, "hold_store"):
+            self.hold_store.clear()
         self._reset_actuator_monitor()
         self.status_var.set("Not connected")
         self.connect_btn.config(state="normal")
         self.disconnect_btn.config(state="disabled")
+        return True
 
     # ------------------------------------------------------------------ #
     # Command dispatch — routes through your existing parser untouched
@@ -1336,7 +1600,7 @@ class ClimberGUI:
         succeeded = True
         try:
             # A disconnected unit must not prevent a stop reaching the rest.
-            groups = [[unit] for unit in self.units] if normalized in ("stop", "s", "estop", "act stop", "act all stop", "wheel clear", "wheel tune", "wheel current", "all 0", "wall 0", "wheel 0", "wheel idle", "wstop") else [self.units]
+            groups = [[unit] for unit in self.units] if normalized in ("stop", "s", "estop", "act stop", "act all stop", "act hold stop", "act all hold stop", "wheel clear", "wheel tune", "wheel current", "all 0", "wall 0", "wheel 0", "wheel idle", "wstop") else [self.units]
             for group in groups:
                 try:
                     sup.handle_supervisor_command(group, command)
@@ -1400,6 +1664,8 @@ class ClimberGUI:
                         self._monitor_error_units.add(unit)
                         self.output_queue.put(f"[monitor u{unit}] Observation unavailable: {exc}")
                         self._log_event("actuator_monitor_error", unit=unit, text=str(exc))
+            return True
+        if hasattr(self, "hold_store") and self.hold_store.feed(unit, text):
             return True
         return self.live_store.feed(unit, text)
 
@@ -1568,6 +1834,27 @@ class ClimberGUI:
             self.act_global_vars[unit].set(f"{fields[1]} A")
             for variable, text in zip(self.act_vars[unit], fields):
                 variable.set(text)
+        hold_store = getattr(self, "hold_store", None)
+        hold_vars = getattr(self, "hold_vars", None)
+        if hold_store is not None and hold_vars:
+            state_labels = getattr(self, "hold_state_labels", {})
+            for unit, fields in hold_store.rows(connected).items():
+                if unit not in hold_vars:
+                    continue
+                state_txt, pwm_txt, peak_txt, slip_txt, dur_txt, thermal_warn = fields
+                display_state = f"{state_txt} [WARM >3.5A]" if thermal_warn else state_txt
+                for variable, text in zip(hold_vars[unit], (display_state, pwm_txt, peak_txt, slip_txt, dur_txt)):
+                    variable.set(text)
+                lbl = state_labels.get(unit)
+                if lbl is not None:
+                    if state_txt.startswith("FAULT:"):
+                        lbl.configure(foreground="#c0392b")
+                    elif thermal_warn:
+                        lbl.configure(foreground="#b06000")
+                    elif state_txt.startswith("Hold"):
+                        lbl.configure(foreground="#0a6")
+                    else:
+                        lbl.configure(foreground="#333")
         panel = getattr(self, "monitor_panel", None)
         if panel is not None:
             now = time.monotonic()
@@ -1616,12 +1903,12 @@ class ClimberGUI:
         self._queue_after_id = self.root.after(80, self._poll_queue)
 
     def _on_close(self) -> None:
+        if self.units and not self._disconnect(prompt_if_holding=True):
+            return
         self._closing = True
         for callback in (self._controller_after_id, self._queue_after_id, getattr(self, "_live_after_id", None), getattr(self, "_recovery_after_id", None)):
             if callback is not None:
                 self.root.after_cancel(callback)
-        if self.units:
-            self._disconnect()
         if PYGAME_AVAILABLE:
             self.controller.disconnect()
         logger = getattr(self, "session_log", None)

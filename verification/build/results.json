@@ -3,7 +3,7 @@
     "unit": 0,
     "env": "bringup_unit0",
     "returncode": 0,
-    "seconds": 15.44,
+    "seconds": 7.57,
     "command": [
       "/usr/bin/platformio",
       "run",
@@ -13,14 +13,14 @@
       "bringup_unit0"
     ],
     "image": "dist/bringup_unit0.bin",
-    "image_bytes": 448336,
-    "sha256": "34f5216701af8e89a12ead4b3e8d3d58c49a146de7e4cd5ad8685f3625274f59"
+    "image_bytes": 458928,
+    "sha256": "608e07eb5a9e3a314d7ef043bd4b6d61ffde6d045fd220200a1307a849d8f45d"
   },
   {
     "unit": 1,
     "env": "bringup_unit1",
     "returncode": 0,
-    "seconds": 15.34,
+    "seconds": 7.72,
     "command": [
       "/usr/bin/platformio",
       "run",
@@ -30,14 +30,14 @@
       "bringup_unit1"
     ],
     "image": "dist/bringup_unit1.bin",
-    "image_bytes": 448064,
-    "sha256": "383100e19b8e7c06ec3d0988cf375209e5497a6693b394b5ca1f595e15c0262b"
+    "image_bytes": 458624,
+    "sha256": "4305a892476345875d61aa6de961fecc01839e027df9d0773ef1fb572e9060c7"
   },
   {
     "unit": 2,
     "env": "bringup_unit2",
     "returncode": 0,
-    "seconds": 15.88,
+    "seconds": 7.24,
     "command": [
       "/usr/bin/platformio",
       "run",
@@ -47,14 +47,14 @@
       "bringup_unit2"
     ],
     "image": "dist/bringup_unit2.bin",
-    "image_bytes": 447680,
-    "sha256": "89c89f6ac2d0dbf6b4ad54d0c6a672a94b0bdbb32f27238678e2121751e476d3"
+    "image_bytes": 458240,
+    "sha256": "aeef307cf9897d2bc24a80905dae2f20cdfe50d7b4ea1607e3d73e166a8d5120"
   },
   {
     "unit": 3,
     "env": "bringup_unit3",
     "returncode": 0,
-    "seconds": 13.77,
+    "seconds": 7.51,
     "command": [
       "/usr/bin/platformio",
       "run",
@@ -64,41 +64,7 @@
       "bringup_unit3"
     ],
     "image": "dist/bringup_unit3.bin",
-    "image_bytes": 447680,
-    "sha256": "72c0d6a610c3e4c346820ac155c11d70bbbdbddf46ff8504734014328ea182af"
-  },
-  {
-    "unit": 0,
-    "env": "bringup_unit0_bench",
-    "returncode": 0,
-    "seconds": 15.05,
-    "command": [
-      "/usr/bin/platformio",
-      "run",
-      "-c",
-      "platformio.ini",
-      "-e",
-      "bringup_unit0_bench"
-    ],
-    "image": "dist/bringup_unit0_bench.bin",
-    "image_bytes": 473744,
-    "sha256": "d4ec975237d40e5b8a877c18b1fdaad977f5d9dc6976d189a007cbef92409720"
-  },
-  {
-    "unit": 2,
-    "env": "bringup_unit2_bench",
-    "returncode": 0,
-    "seconds": 16.21,
-    "command": [
-      "/usr/bin/platformio",
-      "run",
-      "-c",
-      "platformio.ini",
-      "-e",
-      "bringup_unit2_bench"
-    ],
-    "image": "dist/bringup_unit2_bench.bin",
-    "image_bytes": 468512,
-    "sha256": "9b81e256853709526e94106d36e21fff91e269946b80f75341aaf4595d15ba1e"
+    "image_bytes": 458240,
+    "sha256": "4b452cdafa37ef329a43ae0fc377bca57a0219c24a6ab14af0ff6e65a9ea0a15"
   }
 ]
